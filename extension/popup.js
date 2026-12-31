@@ -95,4 +95,35 @@ document.getElementById('openConsoleBtn')?.addEventListener('click', () => {
     window.close();
 });
 
+// v18.2 Role Profile, Reset Setup & Video Tour launcher
+document.getElementById('watchTourBtn')?.addEventListener('click', () => {
+    chrome.runtime.sendMessage({ action: 'open_onboarding' }).catch(() => {});
+    window.close();
+});
+document.getElementById('resetSetupBtn')?.addEventListener('click', async () => {
+    try {
+        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (tabs[0]?.id) await chrome.tabs.sendMessage(tabs[0].id, { action: 'trigger_rerun_setup' });
+        else await chrome.runtime.sendMessage({ action: 'open_onboarding' });
+    } catch (e) {
+        chrome.runtime.sendMessage({ action: 'open_onboarding' }).catch(() => {});
+    }
+    window.close();
+});
+chrome.runtime.sendMessage({ action: 'get_profile' }).then(async r => {
+    const p = r && r.profile;
+    if (!p) return;
+    const lbl = document.getElementById('roleLabel'), sub = document.getElementById('roleSub');
+    let roiTxt = '';
+    try {
+        const st = await chrome.storage.local.get(['vasyRoiStats']);
+        if (st?.vasyRoiStats?.clicks) {
+            const m = Math.max(1, Math.round((st.vasyRoiStats.secs || 0) / 60));
+            roiTxt = ` · ⚡ Saved ${st.vasyRoiStats.clicks} clicks (~${m}m)`;
+        }
+    } catch (e) {}
+    if (lbl) lbl.textContent = `${p.personaEmoji || '✨'} ${p.personaLabel || 'Workspace Ready'}`;
+    if (sub) sub.textContent = `${p.moduleCount || 0} active menus on ${p.host || 'Vasy'}${roiTxt}`;
+}).catch(() => {});
+
 refresh();

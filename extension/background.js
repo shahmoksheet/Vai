@@ -6,7 +6,7 @@
 const ROUTES = {
     Contact:              { list: '/contact/',                      new: '/contact/new' },
     Employee:             { list: '/employee/',                     new: '/employee/new' },
-    Product:              { list: '/product',                       new: '/product/new' },
+    Product:              { list: '/item',                          new: '/item/new' },
     PurchaseOrder:        { list: '/purchase/order',                new: '/purchase/order/new' },
     MaterialInward:       { list: '/purchase/materialinward',       new: '/purchase/materialinward/new' },
     SupplierBill:         { list: '/purchase/bill',                 new: '/purchase/bill/new' },
@@ -15,15 +15,16 @@ const ROUTES = {
     SalesInvoice:         { list: '/sales/invoice',                 new: '/sales/invoice/new' },
     SalesReturn:          { list: '/sales/creditnote',              new: '/sales/creditnote/new' },
     SalesEstimate:        { list: '/sales/estimate',                new: '/sales/estimate/new' },
-    // v9.13.0: opening stock AND stock adjustments are the "Stock IN/OUT" dialog
-    // on /product/opening-stock (the old routes render "Data Not Available").
-    StockAdjust:          { list: '/product/opening-stock',         new: '/product/opening-stock' },
-    StockTransfer:        { list: '/stocktransfer',                 new: '/stocktransfer/new' },
-    StockTransferRequest: { list: '/stocktransferrequest',          new: '/stocktransferrequest/new' },
+    // v18 (React rebuild): opening stock AND stock adjustments live on /item -> Stock adjustment tab
+    StockAdjust:          { list: '/item',                          new: '/item' },
+    StockTransfer:        { list: '/transfer',                      new: '/transfer/create' },
+    StockTransferRequest: { list: '/transfer?tab=request',          new: '/transfer/request/create' },
     MaterialConsumption:  { list: '/materialconsumption',           new: '/materialconsumption/new' },
     CRMLead:              { list: '/crm/feedback',                  new: '/crm/feedback' },
-    Payment:              { list: '/payment',                       new: '/payment/new' },
-    Receipt:              { list: '/receipt',                       new: '/receipt/new' },
+    // v18 (React rebuild): /payment and /receipt now 404 — unified under /transactions
+    Payment:              { list: '/transactions',                  new: '/transactions/new' },
+    Receipt:              { list: '/transactions',                  new: '/transactions/new' },
+    Transactions:         { list: '/transactions',                  new: '/transactions/new' },
     Expense:              { list: '/expense',                       new: '/expense/new' },
     InternalTransfer:     { list: '/manager/internaltransfer',      new: '/manager/internaltransfer/new' },
     DeliveryChallan:      { list: '/sales/deliverychallan',         new: '/sales/deliverychallan/new' },
@@ -42,7 +43,7 @@ const ROUTES = {
     // no longer what the navigation points at, so follow the ERP's own menu.
     Category:             { list: '/item-masters',                  new: '/item-masters' },
     Brand:                { list: '/item-masters',                  new: '/item-masters' },
-    OpeningStock:         { list: '/product/opening-stock',         new: '/product/opening-stock' },
+    OpeningStock:         { list: '/item',                          new: '/item' },
     StockVerification:    { list: '/inventorytracking',             new: '/inventorytracking/new' },
     Loyalty:              { list: '/loyalty',                       new: '/loyalty' },
     Feedback:             { list: '/crm/feedback',                  new: '/crm/feedback' },
@@ -97,6 +98,11 @@ const ROUTES = {
     BHIConfig:            { list: '/bhi-config',                    new: '/bhi-config' },
     TargetVsActual:       { list: '/target-vs-actual',              new: '/target-vs-actual' },
     ComboProduct:         { list: '/combo-products',                new: '/combo-products' },
+    // v18 new sidebar routes (verified 30/12/2026)
+    SettingTransfer:      { list: '/setting/transfer',              new: '/setting/transfer' },
+    SettingBarcodes:      { list: '/setting/barcodes',              new: '/setting/barcodes' },
+    Changelog:            { list: '/changelog',                     new: '/changelog' },
+    PrintLabels:          { list: '/printlables',                   new: '/printlables' },
 };
 
 // ── Setup masters that follow the same "New → name (+value) → Save" shape ────
@@ -240,6 +246,15 @@ const SETTINGS_INDEX = [];
         ['New Sales Order','m'], ['Edit Sales Order','m'], ['New Invoice','m'],
         ['Edit Invoice','m'], ['Delete Invoice','m'], ['Register Open','m'],
         ['Register Close','m'], ['New Delivery Challan','m'], ['Edit Delivery Challan','m'],
+    ]);
+    // v18: Transfer settings (verified 30/12/2026)
+    add('/setting/transfer', 'Transfer Settings', [
+        ['Transfer approval','d'], ['Offer verification before dispatch','t'],
+        ['Allow partial receipt','t'], ['Allow rejection','t'],
+        ['Reason required for short and damaged','t'], ['Blind receipt','t'],
+        ['Batch allocation','d'], ['Enable Outlet Bill Restriction & Warning','t'],
+        ['Fulfil several requests in one transfer','t'],
+        ['Approval when the other party is affected','t'],
     ]);
 })();
 const NOTIFY_CHANNELS = ['WhatsApp', 'SMS', 'Email'];
@@ -386,7 +401,9 @@ function pendingLive() {
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
-    // ── Vasy Console (console.html) ─────────────────────────────────────────
+    // ── Vasy Console (console.html) & v18.2 Onboarding ──────────────────────
+    if (msg.action === 'open_onboarding')   { chrome.tabs.create({ url: chrome.runtime.getURL('onboarding.html'), active: true }).then(() => sendResponse({ ok: true })).catch(e => sendResponse({ ok: false, error: e.message })); return true; }
+    if (msg.action === 'get_profile')       { chrome.storage.local.get(['vasyActiveProfile']).then(r => sendResponse({ profile: r.vasyActiveProfile || null })).catch(() => sendResponse({ profile: null })); return true; }
     if (msg.action === 'open_console')      { openConsole().then(() => sendResponse({ ok: true })).catch(e => sendResponse({ ok: false, error: e.message })); return true; }
     if (msg.action === 'console_status')    { consoleStatus().then(sendResponse); return true; }
     if (msg.action === 'console_command')   { consoleCommand(msg.text).then(sendResponse); return true; }
@@ -472,7 +489,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.action === 'ai_status') {
         (async () => { await _learnReady;
             sendResponse({ ai: await aiAvailability(), off: await aiOff(), warm: !!_aiBase, learned: learnedCount(),
-                           mem: await memInfo(), keepsWarm: await aiRoomy() }); })();
+                           mem: await memInfo(), keepsWarm: await aiRoomy() });     // v18: Transfer settings (verified 30/12/2026)
+    add('/setting/transfer', 'Transfer Settings', [
+        ['Transfer approval','d'], ['Offer verification before dispatch','t'],
+        ['Allow partial receipt','t'], ['Allow rejection','t'],
+        ['Reason required for short and damaged','t'], ['Blind receipt','t'],
+        ['Batch allocation','d'], ['Enable Outlet Bill Restriction & Warning','t'],
+        ['Fulfil several requests in one transfer','t'],
+        ['Approval when the other party is affected','t'],
+    ]);
+})();
         return true;
     }
     if (msg.action === 'ai_warm') { aiWarmIfRoomy(); return; }     // the chat box opened — get the model ready (if there's room)
@@ -492,7 +518,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             _learn = { phrases: {}, examples: [] }; _nluIndex = null; saveLearn();
             _learnPending.clear(); _learnOrigin.clear();
             sendResponse({ ok: true, learned: learnedCount() });
-        })();
+})();
         return true;
     }
     // What Vasy learned, newest first — for the popup's list (and removing one wording)
@@ -501,7 +527,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             const items = (_learn.examples || []).slice().sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 60)
                 .map(x => ({ u: x.u, task: nluHuman(x.e), replay: !!(_learn.phrases || {})[x.u] }));
             sendResponse({ items });
-        })();
+})();
         return true;
     }
     if (msg.action === 'learn_remove') {
@@ -511,7 +537,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             if (_learn.phrases) delete _learn.phrases[k];
             _nluIndex = null; saveLearn();
             sendResponse({ ok: true, learned: learnedCount() });
-        })();
+})();
         return true;
     }
 });
@@ -677,6 +703,12 @@ const PAGE_CONTEXT_MAP = {
         '/contact':                   { entity:'Contact',              actions:'create,search,edit,delete,list',          hint:'Contact list — customer/supplier management' },
         '/employee':                  { entity:'Employee',             actions:'create,search,edit,delete,list',          hint:'Employee list — staff management' },
         '/product':                   { entity:'Product',              actions:'create,search,edit,delete,list',          hint:'Product catalogue' },
+        '/item':                      { entity:'Product',              actions:'create,search,edit,delete,list',          hint:'Products & Inventory — Products, Stock by location, and Stock adjustment tabs' },
+        '/transfer':                  { entity:'StockTransfer',        actions:'create,search,list',                      hint:'Transfers & Request — Overview, Transfer, Requests, Transfer price, Activity Log' },
+        '/transactions':              { entity:'Transactions',         actions:'create,search,list',                      hint:'Transactions — unified Payment, Receipt, Transfer, and Contra entries' },
+        '/setting/transfer':          { entity:'Setting',              actions:'toggle,check,set',                        hint:'Transfer settings — approval, dispatch verification, partial/blind receipt, batch allocation' },
+        '/setting/barcodes':          { entity:'Setting',              actions:'list',                                    hint:'Barcode setting master' },
+        '/changelog':                 { entity:null,                   actions:'view',                                    hint:'VasyERP Versions / changelog' },
         '/product/setup-opening-stock':{ entity:'OpeningStock',        actions:'create',                                  hint:'Opening stock setup — set initial inventory quantities' },
         '/product/stock':             { entity:'StockAdjust',          actions:'create',                                  hint:'Stock adjustment — increase or decrease stock' },
         '/purchase/order':            { entity:'PurchaseOrder',        actions:'create,search,edit,delete,list',          hint:'Purchase orders page' },
@@ -845,6 +877,11 @@ const NAV_NAMES = [
     ['RawNav',               /^purchase\s+settings?$/,                                            'navigate', { path: '/setting/purchase' }, 'Purchase settings'],
     ['RawNav',               /^(?:general\s+settings?|my\s+profile|profile)$/,                    'navigate', { path: '/setting/general' }, 'General settings'],
     ['RawNav',               /^change\s+password$/,                                               'navigate', { path: '/changepassword' }, 'Change Password — type the new password yourself; I never handle passwords'],
+    ['RawNav',               /^(?:transfer\s+settings?|stock\s+transfer\s+settings?)$/,        'navigate', { path: '/setting/transfer' }, 'Transfer settings'],
+    ['RawNav',               /^(?:barcode\s+settings?)$/,                                         'navigate', { path: '/setting/barcodes' }, 'Barcode settings'],
+    ['RawNav',               /^(?:versions?|changelog|release\s+notes?)$/,                        'navigate', { path: '/changelog' }, 'Versions'],
+    ['RawNav',               /^(?:print\s+labels?)$/,                                             'navigate', { path: '/printlables' }, 'Print labels'],
+    ['Transactions',         /^(?:transactions?|all\s+transactions?)$/],
     ['Product',              /^(?:products?|items?|catalog(?:ue)?)$/],
     ['Setting',              /^settings?$/],
     [null,                   /^(?:dashboard|home)$/],
@@ -2215,8 +2252,9 @@ function tryLocalParse(text, conversationState, currentPage) {
     // Keyword→page routing built from the V2 switch-impact taxonomy; the agent
     // hops the remaining /setting/* pages if the first guess is wrong.
     {
-        const SETTING_PAGES = ['/setting/pos', '/setting/inventory', '/setting/general', '/setting/sales', '/setting/purchase'];
+        const SETTING_PAGES = ['/setting/pos', '/setting/inventory', '/setting/transfer', '/setting/general', '/setting/sales', '/setting/purchase'];
         const guessPage = (nm) => {
+            if (/transfer|dispatch|partial receipt|blind receipt|close short|goods-in-transit/i.test(nm)) return '/setting/transfer';
             if (/negative stock|batch|barcode|b2b|pricing|landing cost|product type|raw |recipe|opening stock|multi.?unit|bill restriction|previous bill|warning|alert/i.test(nm)) return '/setting/inventory';
             if (/pos|token|tender|sales\s?man|customer detail|drawer|register|multipay|coupon show|image base|voice message|hold bill|pay later|exchange/i.test(nm)) return '/setting/pos';
             if (/purchase|grn|material inward|merge same item/i.test(nm)) return '/setting/purchase';
@@ -2568,16 +2606,18 @@ function tryLocalParse(text, conversationState, currentPage) {
         }
         // Stock transfer: "stock transfer notebook1s qty 5 to Surat branch"
         if (/\b(?:create|do|make|new)?\s*stock\s+transfer\b/.test(t) && !/request/i.test(t)) {
-            // Both orders are natural: "stock transfer Notebook1 qty 5 to Surat branch"
-            // and "stock transfer to Main Branch for Notebook1 1". The old item
-            // capture read the second as a product called "to Main Branch for Notebook1".
-            const forM  = raw.match(/\bfor\s+([A-Za-z][A-Za-z0-9\s.&'\-]{1,40}?)(?:\s+(?:qty\s*:?\s*)?(\d+(?:\.\d+)?)(?:\s*(?:pcs?|units?|nos?|qty))?)?(?=\s+to\b|\s*$)/i);
-            const itemM = forM ? null : raw.match(/\btransfer\s+(?:of\s+)?([A-Za-z][A-Za-z0-9\s\-]{1,40}?)(?=\s+(?:qty|\d|to)\b)/i);
-            const toM   = raw.match(/\bto\s+(?:the\s+)?([A-Za-z][A-Za-z0-9\s.&'\-]{1,40}?)(?=\s+(?:for|qty|with)\b|\s+\d|\s*$)/i);
-            const item  = forM ? forM[1].trim() : itemM ? itemM[1].trim() : null;
-            const q     = getQty(t) || (forM && forM[2] ? parseFloat(forM[2]) : null)
-                       || parseFloat((raw.match(/\b(\d+(?:\.\d+)?)\s*(?:pcs?|units?|nos?)?\s+to\b/i) || [])[1]) || null;
-            const to    = toM ? toM[1].trim() : null;
+            // Supports ALL 3 natural orders:
+            //  1. "stock transfer Notebook1 qty 5 to Surat branch"
+            //  2. "stock transfer to Main Branch for Notebook1 1"
+            //  3. "stock transfer 1 NovaPhone X1 128GB to VoltEdge Surat Branch" (v18!)
+            const forM   = raw.match(/\bfor\s+([A-Za-z][A-Za-z0-9\s.&'\-]{1,40}?)(?:\s+(?:qty\s*:?\s*)?(\d+(?:\.\d+)?)(?:\s*(?:pcs?|units?|nos?|qty))?)?(?=\s+to\b|\s*$)/i);
+            const leadM  = forM ? null : raw.match(/\btransfer\s+(?:of\s+)?(\d+(?:\.\d+)?)\s*(?:pcs?|units?|nos?|qty)?\s+([A-Za-z][A-Za-z0-9\s.&'\-]{1,50}?)(?=\s+to\b|\s*$)/i);
+            const itemM  = (forM || leadM) ? null : raw.match(/\btransfer\s+(?:of\s+)?([A-Za-z][A-Za-z0-9\s\-]{1,40}?)(?=\s+(?:qty|\d|to)\b)/i);
+            const toM    = raw.match(/\bto\s+(?:the\s+)?([A-Za-z][A-Za-z0-9\s.&'\-]{1,40}?)(?=\s+(?:for|qty|with)\b|\s*$)/i);
+            const item   = forM ? forM[1].trim() : leadM ? leadM[2].trim() : itemM ? itemM[1].trim() : null;
+            const q      = getQty(t) || (leadM ? parseFloat(leadM[1]) : null) || (forM && forM[2] ? parseFloat(forM[2]) : null)
+                        || parseFloat((raw.match(/\b(\d+(?:\.\d+)?)\s*(?:pcs?|units?|nos?)?\s+to\b/i) || [])[1]) || null;
+            const to     = toM ? toM[1].trim() : null;
             return { entity:'StockTransfer', action:'create', newTask:true,
                 fields:{ ...(item?{itemName:item}:{}), ...(q?{qty:q}:{}), ...(to?{toLocation:to}:{}) },
                 isReady:!!(item && to),
@@ -3515,11 +3555,17 @@ const RESHAPES = [
     // Latin-script Hindi is read as English by the language detector, so the
     // translation tier never sees it. Hindi word order is verb-last (party ko
     // amount de do), so these are sentence shapes, not word swaps.
-    [new RegExp(String.raw`^(.+?)\s+ko\s+${_AMT}(?:\s+(?:rs|rupaye|rupees?))?(?:\s+(${_MODE}))?(?:\s+(?:se|me|mein))?\s+(?:de\s*do|de\s*diya|diye|dena\s+hai|bhej\s*do|bhejo|pay\s+kar(?:o|\s*do)?|payment\s+kar(?:o|\s*do)?|chuka\s*do)(?:\s+(?:in\s+|by\s+|se\s+)?(${_MODE}))?\s*$`, 'i'),
+    [new RegExp(String.raw`^(.+?)\s+ko\s+${_AMT}(?:\s+(?:rs|rupaye|rupees?))?(?:\s+(${_MODE}))?(?:\s+(?:se|me|mein))?\s+(?:de\s*do|de\s*diya|diya|diye|kiya|kar\s*diya|bheja|bhej\s*diya|dena\s+hai|bhej\s*do|bhejo|pay\s+kar(?:o|\s*do)?|payment\s+kar(?:o|\s*do)?|chuka\s*do)(?:\s+(?:in\s+|by\s+|se\s+)?(${_MODE}))?\s*$`, 'i'),
         m => `pay ${m[2]} to ${m[1]}${(m[3] || m[4]) ? ' ' + (m[3] || m[4]) : ''}`],
     [new RegExp(String.raw`^(.+?)\s+se\s+${_AMT}(?:\s+(?:rs|rupaye|rupees?))?(?:\s+(${_MODE}))?(?:\s+(?:me|mein))?\s+(?:mile|mila|mil\s+gaye|liye|le\s+liye|aaye|aaya|aa\s+gaye|collect\s+kar(?:o|\s*lo)?|jama\s+kar(?:o|\s*lo)?)(?:\s+(?:in\s+|by\s+|me\s+|mein\s+)?(${_MODE}))?\s*$`, 'i'),
         m => `collect ${m[2]} from ${m[1]}${(m[3] || m[4]) ? ' ' + (m[3] || m[4]) : ''}`],
-    [/^(.+?)\s+(?:ka|ki|ke)\s+(?:balance|baki|baaki|udhaar|udhar|hisaab|hisab|outstanding|due)(?:\s+(?:kitna|kya)\s+hai|\s+(?:batao|dikhao|bata\s*do|dikha\s*do))?\s*\??$/i,
+    [/^(?:please\s+)?check\s+how\s+much\s+(.+?)\s+owes?(?:\s+me|\s+us)?\s*\??$/i,
+        m => `how much does ${m[1]} owe`],
+    [/^how\s+many\s+(.+?)\s+(?:are\s+)?(?:left|remaining|available)(?:\s+in\s+(?:stock|godown|inventory|store))?\s*\??$/i,
+        m => `stock of ${m[1]}`],
+    [/^(?:send|move|dispatch)\s+(\d+(?:\.\d+)?)\s*(?:pcs?|units?|nos?|qty)?\s+(.+?)\s+to\s+(.+)$/i,
+        m => `stock transfer ${m[1]} ${m[2]} to ${m[3]}`],
+    [/^(.+?)\s+(?:ka|ki|ke)\s+(?:kitna\s+)?(?:balance|baki|baaki|udhaar|udhar|hisaab|hisab|outstanding|due)(?:\s+(?:kitna|kya)\s+hai|\s+hai|\s+(?:batao|dikhao|bata\s*do|dikha\s*do))?\s*\??$/i,
         m => `balance of ${m[1]}`],
     [/^(?:mujhe\s+)?(.+?)\s+(?:ko\s+)?(?:se\s+)?kitna\s+(?:dena|lena|baki|baaki)\s+hai\s*\??$/i,
         m => `balance of ${m[1].replace(/\s+(?:ko|se)$/i, '')}`],
@@ -4019,19 +4065,188 @@ async function translateReply(intent, lang) {
 // writes are proposed for a yes. A non-English command is translated by Chrome's
 // own on-device Translator first and the reply translated back.
 // ctx = { tabId } — which tab the message came from (proposals and learning are per tab).
+// v18.2: Spoken Hinglish & Indian number normalizer + fast LRU parse cache (200 entries)
+const _PARSE_LRU = new Map();
+function _normSpokenNums(raw) {
+    if (!raw) return raw;
+    let s = String(raw);
+    const COMP = [
+        [/\bdedh\s+lakh\b/gi, '150000'], [/\bdhai\s+lakh\b/gi, '250000'],
+        [/\bdedh\s+haza+r\b/gi, '1500'], [/\bdhai\s+haza+r\b/gi, '2500'],
+        [/\bdedh\s+sau\b/gi, '150'],     [/\bdhai\s+sau\b/gi, '250'],
+    ];
+    for (const [re, v] of COMP) s = s.replace(re, v);
+    const SM = {
+        ek:1, do:2, teen:3, char:4, chaar:4, paanch:5, panch:5, chhe:6, che:6, saat:7,
+        aath:8, nau:9, das:10, gyarah:11, barah:12, pandrah:15, bees:20, pachis:25,
+        pachees:25, tees:30, chalis:40, pachaas:50, pachas:50, saath:60, sattar:70, assi:80, nabbe:90,
+    };
+    const smRe = Object.keys(SM).join('|');
+    s = s.replace(new RegExp(`\\b(${smRe}|\\d+(?:\\.\\d+)?)\\s*(lakh|lac|lakhs)\\b`, 'gi'),
+        (_, n) => String(Math.round((SM[n.toLowerCase()] || parseFloat(n)) * 100000)));
+    s = s.replace(new RegExp(`\\b(${smRe}|\\d+(?:\\.\\d+)?)\\s*(haza+r|thousand)\\b`, 'gi'),
+        (_, n) => String(Math.round((SM[n.toLowerCase()] || parseFloat(n)) * 1000)));
+    s = s.replace(new RegExp(`\\b(${smRe}|\\d+)\\s*(sau|hundred)\\b`, 'gi'),
+        (_, n) => String(Math.round((SM[n.toLowerCase()] || parseFloat(n)) * 100)));
+    return s;
+}
+
+// v18.2: Polite Indian/Hinglish conversational filler stripper + Human Patience Layer
+function _stripConversationalFillers(raw) {
+    if (!raw) return raw;
+    let s = String(raw).trim();
+    const LEAD_RE = /^(?:hey\s+vasy|hi\s+vasy|hello\s+vasy|ok\s+vasy|vasy|arey|arre|bhai|bhaiya|boss|sir|ji|yaar|sunno|suno|zara|ek\s+kaam\s+karo|ek\s+kaam\s+kar|jaldi\s+se|fatafat|turant|please|pls|plz|kindly|can\s+you(?:\s+please)?|could\s+you(?:\s+please)?)[\s,:\-]+/i;
+    for (let i = 0; i < 4 && LEAD_RE.test(s); i++) s = s.replace(LEAD_RE, '').trim();
+    const TAIL_RE = /[\s,]+(?:zara|bhai|bhaiya|yaar|ji|please|pls|plz|batao|bata\s*do|bata\s*de|bataiye|dekhna|dekho|dekh\s*lo|dekh\s*ke\s*batao|check\s*kar(?:o|\s*lo|\s*na)?|kar\s*do(?:\s*na)?|karo\s*na)\s*[.!?]*$/i;
+    for (let i = 0; i < 3 && TAIL_RE.test(s); i++) s = s.replace(TAIL_RE, '').trim();
+    return s || raw;
+}
+
+function _handleHumanCommonSense(rawText, cs) {
+    const t = String(rawText || '').trim();
+    if (!t) return null;
+
+    // 1) Patient stop / hold on / ruk jao (English & Hinglish)
+    if (/^\s*(?:wait\s+stop(?:\s+ruk\s*jao)?|stop\s+it|ruk\s*jao|ruko(?:\s+zara)?|hold\s+on|thahar\s*jao|rehne\s*do|mat\s+karo|chhodo|leave\s+it|abort|never\s*mind)\s*[.!?]*\s*$/i.test(t)) {
+        setPendingSave(null);
+        return {
+            entity: null, action: 'cancel_task', newTask: true, isReady: false, fields: {}, _source: 'local',
+            botResponse: `⏸️ Paused and cleared — nothing was saved. Take your time and tell me whenever you're ready.`
+        };
+    }
+
+    // 2) Manual Setup Reset & Re-run trigger ("rerun setup", "reset and run setup again")
+    if (/^\s*(?:re-?run|restart|reset|start|do|run)\s+(?:and\s+(?:re-?run|run)\s+)?(?:the\s+|my\s+)?(?:account\s+|workspace\s+|role\s+|vasy\s+)?setup(?:\s+again|\s+process)?\s*[.!?]*\s*$/i.test(t)
+        || /^\s*reset\s+and\s+(?:re-?run|run)\s+setup(?:\s+again)?\s*[.!?]*\s*$/i.test(t)) {
+        return {
+            entity: null, action: 'rerun_setup', newTask: true, isReady: false, fields: {}, _source: 'local',
+            botResponse: `🔄 Re-running your Vasy account setup & role scan now…`
+        };
+    }
+
+    // 3) Trust, Privacy, Pricing, Account Summary & Capability FAQs (clear doubts right inside the chat!)
+    if (!cs?.entity) {
+        if (/^\s*(?:how\s+(?:do\s+you\s+|to\s+)?pronounce\s+vasy|what\s+does\s+vasy\s+mean|why\s+is\s+it\s+called\s+vasy)\s*[.!?]*\s*$/i.test(t)) {
+            return {
+                entity: null, action: 'agent_faq', newTask: false, isReady: false, fields: {}, _source: 'local',
+                botResponse: `✨ <b>Vasy</b> (pronounced <i>"Vay-zee"</i>, formerly VasyERP) comes from <b>Va</b> (Validation) + <b>Sy</b> (System) — and in French, <i>Vas-y</i> means <b>"Go Ahead!"</b>`
+            };
+        }
+        if (/^\s*(?:account\s+(?:summary|info|intelligence|profile|status)|store\s+(?:summary|info|profile)|what\s+do\s+you\s+know\s+about\s+(?:my\s+)?(?:store|account|business)|mera\s+(?:store|account)\s+summary|how\s+much\s+(?:time|effort|clicks?)\s+(?:did|have|has)\s+(?:vasy|you|i)\s+saved?)\s*[.!?]*\s*$/i.test(t)) {
+            return {
+                entity: null, action: 'account_summary', newTask: false, isReady: false, fields: {}, _source: 'local',
+                botResponse: `🧠 Reading your local store profile &amp; clicks saved…`
+            };
+        }
+        if (/^\s*(?:is\s+(?:this|vasy|it)\s+free|how\s+much\s+does\s+(?:this|vasy|it)\s+cost|do\s+i\s+need\s+(?:an?\s+)?api\s*key|any\s+subscription|kitna\s+paisa\s+lagta\s+hai|free\s+hai\s+kya)\s*[.!?]*\s*$/i.test(t)) {
+            return {
+                entity: null, action: 'agent_faq', newTask: false, isReady: false, fields: {}, _source: 'local',
+                botResponse: `💚 <b>100% Free — no API key, no credits, no subscription.</b> Everything runs locally inside your Chrome browser on your own Vasy session.`
+            };
+        }
+        if (/^\s*(?:is\s+my\s+(?:data|books?|account)\s+(?:safe|private|secure)|where\s+does\s+my\s+data\s+go|privacy|data\s+safe\s+hai\s+kya)\s*[.!?]*\s*$/i.test(t)) {
+            return {
+                entity: null, action: 'agent_faq', newTask: false, isReady: false, fields: {}, _source: 'local',
+                botResponse: `🔒 <b>Private by design.</b> Your books stay between your browser and your own Vasy server — there is no external AI cloud, no account to create, and Vasy AI Agent never types or stores passwords.`
+            };
+        }
+        if (/^\s*(?:what\s+(?:all\s+)?can\s+you\s+do|what\s+do\s+you\s+do|kya\s+kya\s+kar\s+sakte\s+ho|tum\s+kya\s+kar\s+sakte\s+ho|capabilities|how\s+can\s+you\s+help(?:\s+me)?)\s*[.!?]*\s*$/i.test(t)) {
+            return {
+                entity: null, action: 'agent_faq', newTask: false, isReady: false, fields: {}, _source: 'local',
+                botResponse: `✨ <b>I work your real Vasy screens by text or voice (English &amp; Hinglish):</b><br>` +
+                    `• <b>Instant answers:</b> <i>"aaj ka sale kitna hua"</i>, <i>"how healthy is my business"</i>, <i>"stock of NovaPhone X1"</i>, <i>"how much does Karan Joshi owe"</i><br>` +
+                    `• <b>Create &amp; move:</b> Contacts, Products, Purchase Orders, Sales Invoices, Stock Transfers, UPI/Cash Receipts &amp; Payments<br>` +
+                    `• <b>Role-smart &amp; safe:</b> Tailored to your login permissions, and money/stock actions always let you verify first. Type <b>help</b> or <b>give me tips</b> anytime!`
+            };
+        }
+    }
+
+    // 4) Mid-task human corrections ("wait change amount to 7500", "actually make it cash", "sorry qty 5")
+    if (cs && cs.entity) {
+        const patch = {};
+        const modeM = t.match(/\b(?:actually|wait|sorry|no|instead|change|make\s+it|set(?:\s+it)?(?:\s+to)?|use|by|via)\b.*\b(cash|upi|gpay|paytm|phonepe|neft|rtgs|imps|cheque|card|bank)\b/i)
+                   || t.match(/^\s*(cash|upi|neft|rtgs|imps|cheque|card|bank)\s*(?:instead|only|kar\s*do|karo)?\s*$/i);
+        if (modeM && ['Receipt', 'Payment', 'POSSale', 'SalesInvoice'].includes(cs.entity)) {
+            const rawM = modeM[1].toLowerCase();
+            patch.paymentMode = /upi|gpay|paytm|phonepe/.test(rawM) ? 'UPI' : rawM === 'cash' ? 'Cash' : /cheque/.test(rawM) ? 'Cheque' : rawM === 'card' ? 'Card' : 'NEFT';
+        }
+        const amtM = t.match(/\b(?:wait|sorry|actually|no|change|update|make|set)?\s*(?:the\s+)?(?:amount|amt|rupees?|rs\.?|payment|receipt)\s*(?:to|is|=)?\s*₹?\s*(\d[\d,]*(?:\.\d+)?)\b/i);
+        if (amtM) patch.amount = parseFloat(amtM[1].replace(/,/g, ''));
+
+        const qtyM = t.match(/\b(?:wait|sorry|actually|no|change|update|make|set)?\s*(?:the\s+)?(?:qty|quantity|pieces?|pcs?|units?)\s*(?:to|is|=)?\s*(\d+(?:\.\d+)?)\b/i);
+        if (qtyM) patch.qty = parseFloat(qtyM[1]);
+
+        if (Object.keys(patch).length > 0) {
+            const merged = { ...(cs.fields || {}), ...patch };
+            const reqs = REQ_FIELDS[cs.entity] || [];
+            const missing = reqs.find(k => merged[k] == null || merged[k] === '');
+            const changes = Object.entries(patch).map(([k, v]) => `<b>${FIELD_LABEL[k] || k}</b> → <b>${v}</b>`).join(', ');
+            if (!missing) {
+                return {
+                    entity: cs.entity, action: cs.action || 'create', newTask: false, isReady: true,
+                    fields: patch, _source: 'local',
+                    botResponse: `👍 Updated ${changes} — proceeding now…`
+                };
+            }
+            return {
+                entity: cs.entity, action: cs.action || 'create', newTask: false, isReady: false,
+                fields: patch, _source: 'local',
+                botResponse: `👍 Updated ${changes}. What’s the <b>${FIELD_LABEL[missing] || missing}</b>?`
+            };
+        }
+    }
+    return null;
+}
+
 async function parseCommand(userText, conversationState, currentPage, ctx = {}) {
     conversationState = conversationState || { entity: null, action: null, fields: {} };
+    userText = _normSpokenNums(userText);
+
+    const common = _handleHumanCommonSense(userText, conversationState);
+    if (common) return common;
+
+    userText = _stripConversationalFillers(userText);
+
+    // v18.2: On-demand role tips (ONLY when explicitly asked by the user!)
+    if (!conversationState.entity && /^\s*(?:give\s+me\s+)?(?:smart\s+)?(?:tips|recommendations?|suggestions?|what\s+can\s+i\s+do(?:\s+here)?|tips\s+for\s+my\s+role|role\s+tips|recommend\s+(?:features?|workflows?))\s*[.!?]*\s*$/i.test(userText)) {
+        let prof = null;
+        try { prof = (await chrome.storage.local.get(['vasyActiveProfile'])).vasyActiveProfile; } catch (e) {}
+        const role = (prof && prof.personaLabel) || 'Owner / Admin';
+        const emoji = (prof && prof.personaEmoji) || '💡';
+        const mods = (prof && prof.menuGroups && prof.menuGroups.length) ? prof.menuGroups.slice(0, 7).join(', ') : 'Sales, Purchase, Stock, Contacts, Reports';
+        return {
+            entity: null, action: 'role_tips', newTask: false, isReady: false, fields: {}, _source: 'local',
+            botResponse: `<b>${emoji} Tailored Tips for ${role}</b><br><small>Active menus on your login: ${mods}</small>`
+        };
+    }
+
+    const cacheKey = (!conversationState.entity && !pendingLive() && !(ctx.tabId && _aiProposal.has(ctx.tabId)))
+        ? `${String(userText).trim().toLowerCase()}|${currentPage || ''}|${!!ctx.noDashQA}`
+        : null;
+    if (cacheKey && _PARSE_LRU.has(cacheKey)) {
+        const hit = _PARSE_LRU.get(cacheKey);
+        _PARSE_LRU.delete(cacheKey);
+        _PARSE_LRU.set(cacheKey, hit);
+        return JSON.parse(JSON.stringify(hit));
+    }
+
     await _learnReady;
     const userLang = await detectLang(userText);
+    let out;
     if (userLang !== 'en') {
         const asEnglish = await translateText(userText, userLang, 'en');
         if (asEnglish) {
-            const res = await _parseEnglish(asEnglish, conversationState, currentPage, ctx);
+            const res = await _parseEnglish(_normSpokenNums(asEnglish), conversationState, currentPage, ctx);
             if (res) { res._userLang = userLang; res._originalText = userText; }
-            return await translateReply(res, userLang);
+            out = await translateReply(res, userLang);
         }
     }
-    return await _parseEnglish(userText, conversationState, currentPage, ctx);
+    if (!out) out = await _parseEnglish(userText, conversationState, currentPage, ctx);
+    if (cacheKey && out && out._source === 'local' && out.action !== 'chat') {
+        if (_PARSE_LRU.size >= 200) _PARSE_LRU.delete(_PARSE_LRU.keys().next().value);
+        _PARSE_LRU.set(cacheKey, JSON.parse(JSON.stringify(out)));
+    }
+    return out;
 }
 
 // Per-call switches for the (synchronous) rule tiers — set around one parse only.
@@ -4406,6 +4621,59 @@ async function handleDispatch(msg, tabId) {
     catch { sendError('Could not access the VasyERP tab.'); return; }
 
     const origin = new URL(tab.url).origin;
+
+    // ── v18.2 Role-Based Pre-Navigation Access Guard ──────────────────────────
+    // Prevents non-admin roles (e.g. Cashier) from navigating into Access Denied
+    // pages when their scanned sidebar clearly lacks that module.
+    if (entity && !['ConfirmSave', 'FieldFill', 'PrintDoc', 'ExportExcel', 'VinaRead', 'VinaPO', 'PartyBalance'].includes(entity)) {
+        try {
+            const prof = (await chrome.storage.local.get(['vasyActiveProfile'])).vasyActiveProfile;
+            if (prof && Array.isArray(prof.allowedRoutes) && prof.allowedRoutes.length >= 2 && !(prof.personaId === 'owner' && (prof.menuGroups || []).length >= 14)) {
+                let checkPath = null;
+                if (entity === 'Setting') checkPath = fields.firstPage || '/setting/general';
+                else if (entity === 'RawNav') checkPath = fields.path || null;
+                else if (entity === 'Report') checkPath = '/report';
+                else if (entity === 'StockQuery') checkPath = '/item';
+                else if (entity === 'PageQA' && (fields.wantsDashboard || /\bdashboard\b/i.test(fields.question || ''))) checkPath = '/dashboard';
+                else if (entity === 'OpenDoc' && ROUTES[fields.docType]) checkPath = ROUTES[fields.docType].list;
+                else if (ROUTES[entity]) checkPath = ROUTES[entity].list;
+
+                if (checkPath && checkPath !== '/' && checkPath !== '/changepassword') {
+                    const clean = checkPath.split('?')[0].replace(/\/+$/, '');
+                    const EQUIV = [
+                        ['/item', ['/product']],
+                        ['/transfer', ['/stocktransfer', '/stocktransferrequest']],
+                        ['/transactions', ['/receipt', '/payment']],
+                        ['/users/user-roles', ['/userrole']],
+                        ['/report', ['/accountreport']],
+                    ];
+                    const cands = [clean];
+                    for (const [canon, al] of EQUIV) {
+                        if (clean.startsWith(canon) || al.some(a => clean.startsWith(a))) cands.push(canon, ...al);
+                    }
+                    const isReportHub = clean === '/report' || clean.startsWith('/accountreport');
+                    const hasReportMenu = (prof.menuGroups || []).some(g => /report/i.test(g));
+                    const allowed = isReportHub
+                        ? hasReportMenu
+                        : prof.allowedRoutes.some(ar =>
+                            cands.some(c => c === ar || c.startsWith(ar + '/') || (c !== '/report' && ar.startsWith(c + '/')))
+                        );
+                    if (!allowed) {
+                        const modHuman = (entity === 'RawNav' && fields.label) ? fields.label : nluHuman(entity);
+                        const avail = (prof.menuGroups && prof.menuGroups.length) ? prof.menuGroups.slice(0, 6).join(', ') : 'your assigned modules';
+                        navDone(tabId);
+                        chrome.tabs.sendMessage(tabId, {
+                            action: 'agent_result',
+                            status: 'info',
+                            title: 'Restricted for Your Role',
+                            message: `🔒 Your current login (<b>${_escHtml(prof.personaLabel || 'Restricted Role')}</b>) doesn't have access to <b>${_escHtml(modHuman)}</b> in VasyERP, so I stopped before opening an Access Denied screen.<br><small>Available on your login: <b>${_escHtml(avail)}</b>. Ask your store admin if you need permission.</small>`
+                        }).catch(() => {});
+                        return;
+                    }
+                }
+            }
+        } catch (e) {}
+    }
 
     // Settings toggle — navigate to the best-guess settings page; the handler
     // hops the remaining pages itself if the switch isn't there.

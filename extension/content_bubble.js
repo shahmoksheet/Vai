@@ -6,7 +6,7 @@
 
 // Print views (/sales/invoice/htmlpdf/<id>, …/<id>/pdf, /receipt/pdf/<id>) are
 // pages meant for paper — a chat bubble there would print on the customer's invoice.
-if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pathname)) {
+if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pathname) && !/^\/login(?:\/|$)/i.test(location.pathname)) {
     window.__vasyBubbleV11 = true;
 
     // ── State ──────────────────────────────────────────────────────────────────
@@ -21,36 +21,45 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
     let isListening    = false;
     let recognition    = null;
     let vasyLang       = 'en-IN';   // voice input + TTS language
+    let activeProfile  = null;      // v18.2 role & workspace profile
+    let storeVocab     = { products: [], parties: [], terms: [] }; // v18.2 local vocab
 
     // ── Context-aware chips per module ────────────────────────────────────────
     // IMPORTANT: more-specific paths must come BEFORE shorter paths that are
     // substrings of them (e.g. /product/stock before /product).
     const CHIP_SETS = {
-        // ── Products (specific paths first) ──
+        // ── Products (v18 /item + legacy /product) ──
+        '/item-masters':                [{e:'🏷️',l:'New Category',p:'Create category',r:'/item-masters'},{e:'©️',l:'New Brand',p:'Create brand',r:'/item-masters'},{e:'🏢',l:'New Department',p:'Create department',r:'/item-masters'}],
+        '/item':                        [{e:'📦',l:'New Product',p:'Create a new product',r:'/item'},{e:'🔍',l:'Check Stock',p:'stock of ',r:'/item'},{e:'⬆️',l:'Add Stock',p:'Increase stock of',r:'/item'},{e:'📋',l:'Opening Stock',p:'Set opening stock',r:'/item'}],
+        '/combo-products':              [{e:'🎁',l:'Combo List',p:'open combo products',r:'/combo-products'},{e:'📦',l:'Check Stock',p:'stock of ',r:'/item'}],
         '/product/setup-opening-stock': [{e:'📋',l:'Set Opening Stock',p:'Set opening stock'},{e:'🔍',l:'Search Product',p:'Search product'}],
         '/product/stock':               [{e:'⬆️',l:'Increase Stock',p:'Increase stock of'},{e:'⬇️',l:'Decrease Stock',p:'Decrease stock of'}],
-        '/product':                     [{e:'📦',l:'New Product',p:'Create a new product'},{e:'⬆️',l:'Add Stock',p:'Increase stock of'},{e:'📋',l:'Opening Stock',p:'Set opening stock'},{e:'🔍',l:'Search',p:'Search product'},{e:'✏️',l:'Edit Price',p:'Edit product price'}],
+        '/product':                     [{e:'📦',l:'New Product',p:'Create a new product',r:'/item'},{e:'⬆️',l:'Add Stock',p:'Increase stock of',r:'/item'},{e:'📋',l:'Opening Stock',p:'Set opening stock',r:'/item'},{e:'🔍',l:'Search',p:'Search product',r:'/item'}],
         // ── Purchase ──
-        '/purchase/materialinward':     [{e:'📦',l:'New GRN',p:'Create material inward'},{e:'🔍',l:'Search GRN',p:'Search material inward'}],
-        '/purchase/debitnote':          [{e:'↩️',l:'New Debit Note',p:'Create debit note for supplier return'},{e:'🔍',l:'Search DN',p:'Search debit note'}],
-        '/purchase/order':              [{e:'🛒',l:'New PO',p:'Create a new purchase order'},{e:'📦',l:'New GRN',p:'Create material inward'},{e:'🔍',l:'Search PO',p:'Search purchase order'}],
-        '/purchase/bill':               [{e:'🧾',l:'New Bill',p:'Create supplier bill'},{e:'💸',l:'Pay Supplier',p:'Record payment to supplier'},{e:'🔍',l:'Search Bill',p:'Search supplier bill'}],
+        '/purchase/materialinward':     [{e:'📦',l:'New GRN',p:'Create material inward',r:'/purchase/materialinward'},{e:'🔍',l:'Search GRN',p:'Search material inward',r:'/purchase/materialinward'}],
+        '/purchase/debitnote':          [{e:'↩️',l:'New Debit Note',p:'Create debit note for supplier return',r:'/purchase/debitnote'},{e:'🔍',l:'Search DN',p:'Search debit note',r:'/purchase/debitnote'}],
+        '/purchase/order':              [{e:'🛒',l:'New PO',p:'Create a new purchase order',r:'/purchase/order'},{e:'📦',l:'New GRN',p:'Create material inward',r:'/purchase/materialinward'},{e:'🔍',l:'Search PO',p:'Search purchase order',r:'/purchase/order'}],
+        '/purchase/bill':               [{e:'🧾',l:'New Bill',p:'Create supplier bill',r:'/purchase/bill'},{e:'💸',l:'Pay Supplier',p:'Record payment to supplier',r:'/transactions'},{e:'🔍',l:'Search Bill',p:'Search supplier bill',r:'/purchase/bill'}],
         // ── Sales ──
-        '/sales/deliverychallan':       [{e:'🚚',l:'New DC',p:'Create delivery challan'},{e:'📄',l:'E-Way Bill',p:'Generate e-way bill'},{e:'🔍',l:'Search DC',p:'Search delivery challan'}],
-        '/sales/creditnote':            [{e:'↩️',l:'New Credit Note',p:'Create credit note for customer return'},{e:'🔍',l:'Search CN',p:'Search credit note'}],
-        '/sales/estimate':              [{e:'📋',l:'New Estimate',p:'Create a new sales estimate'},{e:'🔍',l:'Search',p:'Search estimate'}],
-        '/sales/invoice':               [{e:'🧾',l:'New Invoice',p:'Create a new sales invoice'},{e:'🔍',l:'Search Invoice',p:'Search sales invoice'},{e:'📄',l:'E-Invoice',p:'Generate e-invoice'},{e:'🚚',l:'E-Way Bill',p:'Generate e-way bill'}],
-        '/sales/order':                 [{e:'💰',l:'New SO',p:'Create a new sales order'},{e:'🧾',l:'New Invoice',p:'Create a new sales invoice'},{e:'🔍',l:'Search SO',p:'Search sales order'}],
-        // ── Stock ──
-        '/stocktransferrequest':        [{e:'📋',l:'New Request',p:'Create stock transfer request'},{e:'🔍',l:'Search',p:'Search transfer request'}],
-        '/stocktransfer':               [{e:'🚚',l:'New Transfer',p:'Create stock transfer'},{e:'🔍',l:'Search',p:'Search stock transfer'}],
+        '/sales/deliverychallan':       [{e:'🚚',l:'New DC',p:'Create delivery challan',r:'/sales/deliverychallan'},{e:'📄',l:'E-Way Bill',p:'Generate e-way bill',r:'/sales/deliverychallan'},{e:'🔍',l:'Search DC',p:'Search delivery challan',r:'/sales/deliverychallan'}],
+        '/sales/creditnote':            [{e:'↩️',l:'New Credit Note',p:'Create credit note for customer return',r:'/sales/creditnote'},{e:'🔍',l:'Search CN',p:'Search credit note',r:'/sales/creditnote'}],
+        '/sales/estimate':              [{e:'📋',l:'New Estimate',p:'Create a new sales estimate',r:'/sales/estimate'},{e:'🔍',l:'Search',p:'Search estimate',r:'/sales/estimate'}],
+        '/sales/invoice':               [{e:'🧾',l:'New Invoice',p:'Create a new sales invoice',r:'/sales/invoice'},{e:'💰',l:'Collect Receipt',p:'Record receipt from customer',r:'/transactions'},{e:'🔍',l:'Search Invoice',p:'Search sales invoice',r:'/sales/invoice'}],
+        '/sales/order':                 [{e:'💰',l:'New SO',p:'Create a new sales order',r:'/sales/order'},{e:'🧾',l:'New Invoice',p:'Create a new sales invoice',r:'/sales/invoice'},{e:'🔍',l:'Search SO',p:'Search sales order',r:'/sales/order'}],
+        // ── Stock & Transfers (v18 /transfer + legacy) ──
+        '/transfer':                    [{e:'🚚',l:'New Transfer',p:'Create stock transfer',r:'/transfer'},{e:'📋',l:'New Request',p:'Create stock transfer request',r:'/transfer'},{e:'⚙️',l:'Transfer Settings',p:'open transfer settings',r:'/setting/transfer'}],
+        '/stocktransferrequest':        [{e:'📋',l:'New Request',p:'Create stock transfer request',r:'/transfer'},{e:'🔍',l:'Search',p:'Search transfer request',r:'/transfer'}],
+        '/stocktransfer':               [{e:'🚚',l:'New Transfer',p:'Create stock transfer',r:'/transfer'},{e:'🔍',l:'Search',p:'Search stock transfer',r:'/transfer'}],
+        '/inventorytracking':           [{e:'✅',l:'New Verification',p:'Create stock verification',r:'/inventorytracking'},{e:'📊',l:'Report',p:'Show stock verification report',r:'/report'}],
         '/stockverification':           [{e:'✅',l:'New Verification',p:'Create stock verification'},{e:'📊',l:'Report',p:'Show stock verification report'}],
         '/materialconsumption':         [{e:'🏭',l:'New Consumption',p:'Create material consumption'},{e:'📊',l:'Report',p:'Show consumption production report'}],
         '/materialcreation':            [{e:'⚙️',l:'New Creation',p:'Create material creation'}],
         // ── Contacts & People ──
-        '/contact':                     [{e:'👤',l:'New Customer',p:'Create a new customer contact'},{e:'🏭',l:'New Supplier',p:'Create a new supplier contact'},{e:'🔍',l:'Search',p:'Search contact'},{e:'✏️',l:'Edit Contact',p:'Edit contact'}],
-        '/employee':                    [{e:'🧑‍💼',l:'New Employee',p:'Create a new employee'},{e:'🔍',l:'Search',p:'Search employee'},{e:'✏️',l:'Edit Employee',p:'Edit employee'}],
-        // ── Finance & Bank ──
+        '/contact':                     [{e:'👤',l:'New Customer',p:'Create a new customer contact',r:'/contact'},{e:'🏭',l:'New Supplier',p:'Create a new supplier contact',r:'/contact'},{e:'💵',l:'Check Balance',p:'how much does ',r:'/contact'},{e:'💡',l:'Role Tips',p:'give me tips for my role',r:null}],
+        '/employee':                    [{e:'🧑‍💼',l:'New Employee',p:'Create a new employee',r:'/employee'},{e:'🔍',l:'Search',p:'Search employee',r:'/employee'},{e:'✏️',l:'Edit Employee',p:'Edit employee',r:'/employee'}],
+        // ── Finance & Bank (v18 /transactions + legacy) ──
+        '/transactions':                [{e:'💰',l:'Collect Receipt',p:'Record receipt from customer',r:'/transactions'},{e:'💸',l:'Pay Supplier',p:'Record payment to supplier',r:'/transactions'},{e:'💵',l:'Party Balance',p:'how much does ',r:'/contact'}],
+        '/bank-reconciliation':         [{e:'🏦',l:'Reconcile',p:'open bank reconciliation',r:'/bank-reconciliation'}],
         '/payment':                     [{e:'💸',l:'New Payment',p:'Record payment to supplier'},{e:'🔍',l:'Search',p:'Search payment'}],
         '/receipt':                     [{e:'💰',l:'New Receipt',p:'Record receipt from customer'},{e:'🔍',l:'Search',p:'Search receipt'}],
         '/expense':                     [{e:'🧾',l:'New Expense',p:'Record expense'},{e:'🔍',l:'Search',p:'Search expense'}],
@@ -93,23 +102,26 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
     ];
 
     const MODULE_NAMES = {
-        '/contact':'Contacts', '/employee':'Employees', '/product':'Products',
+        '/contact':'Contacts', '/employee':'Employees', '/item-masters':'Item Masters',
+        '/item':'Products & Inventory', '/combo-products':'Combo Products', '/product':'Products',
         '/purchase/order':'Purchase Orders', '/purchase/materialinward':'Material Inward',
         '/purchase/bill':'Supplier Bills', '/purchase/debitnote':'Purchase Return',
         '/sales/order':'Sales Orders', '/sales/invoice':'Sales Invoices',
         '/sales/creditnote':'Credit Notes', '/sales/estimate':'Estimates',
         '/sales/deliverychallan':'Delivery Challan', '/pos':'POS',
-        '/payment':'Payments', '/receipt':'Receipts', '/expense':'Expenses',
-        '/stocktransfer':'Stock Transfer', '/stocktransferrequest':'Transfer Request',
+        '/transactions':'Transactions', '/payment':'Payments', '/receipt':'Receipts', '/expense':'Expenses',
+        '/transfer':'Transfers & Request', '/stocktransfer':'Stock Transfer', '/stocktransferrequest':'Transfer Request',
         '/materialconsumption':'Material Consumption', '/materialcreation':'Material Creation',
         '/billofmaterials':'Bill of Materials', '/recipe':'Recipes',
         '/product/stock':'Stock Adjust', '/product/setup-opening-stock':'Opening Stock',
         '/journalvoucher':'Journal Voucher', '/manager/internaltransfer':'Internal Transfer',
-        '/report':'Reports', '/crm':'CRM', '/branch':'Branches',
+        '/report':'Reports', '/crm':'CRM', '/branch':'Locations',
         '/categorybrand':'Category/Brand', '/coupon':'Coupons',
         '/discount':'Discounts', '/membershipmaster':'Membership',
-        '/stockverification':'Stock Verification', '/crm/loyalty':'Loyalty',
-        '/crm/feedback':'Feedback', '/bankreconciliation':'Bank Reconciliation',
+        '/inventorytracking':'Stock Verification', '/stockverification':'Stock Verification', '/crm/loyalty':'Loyalty',
+        '/crm/feedback':'Feedback', '/bank-reconciliation':'Bank Reconciliation', '/bankreconciliation':'Bank Reconciliation',
+        '/setting/transfer':'Transfer Settings', '/setting/':'Settings',
+        '/users/user-roles':'User Roles', '/userrole':'User Roles',
         '/dashboard':'Dashboard',
     };
 
@@ -118,7 +130,7 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
         for (const [k, v] of Object.entries(MODULE_NAMES)) {
             if (p.includes(k)) return v;
         }
-        return 'VasyERP';
+        return 'Vasy';
     }
 
     // ── Dashboard chips follow the dashboard ─────────────────────────────────
@@ -189,22 +201,37 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
 
     function getChips() {
         const p = location.pathname;
+        const prof = window.__vasyProfiler;
+        const filter = list => (prof && activeProfile) ? prof.filterChipsForProfile(list, activeProfile) : list;
+
         if (/^\/dashboard/.test(p)) {
             const dyn = dashboardChips();
-            if (dyn && dyn.length) { learnDashboardSuggestions(); return dyn; }
+            if (dyn && dyn.length) { learnDashboardSuggestions(); return filter(dyn); }
         }
-        // a document's own page (/sales/invoice/<id>, /receipt/<id> …) — print it first
-        if (/^\/(?:sales|purchase)\/\w+\/\d+\/?$|^\/(?:payment|receipt|stocktransfer)\/\d+\/?$/.test(p)) {
+        // a document's own page (/sales/invoice/<id>, /transactions/receipt/<id> …) — print it first
+        if (/^\/(?:sales|purchase)\/\w+\/\d+\/?$|^\/(?:payment|receipt|stocktransfer)\/\d+\/?$|^\/transactions\/\w+\/\d+/.test(p)) {
             const mod = Object.entries(CHIP_SETS).find(([k]) => p.includes(k));
-            return [{e:'🖨️',l:'Print',p:'print this'}, {e:'📄',l:'PDF',p:'download pdf'}, ...((mod && mod[1]) || []).slice(0, 2)];
+            return [{e:'🖨️',l:'Print',p:'print this'}, {e:'📄',l:'PDF',p:'download pdf'}, ...filter((mod && mod[1]) || []).slice(0, 2)];
+        }
+        // For non-admin roles (Cashier, Store Manager, etc.), blend page chips with their persona chips!
+        if (prof && activeProfile && activeProfile.personaId !== 'owner') {
+            const roleChips = prof.getPersonaChips(activeProfile);
+            for (const [k, chips] of Object.entries(CHIP_SETS)) {
+                if (p.includes(k)) {
+                    const pageFiltered = filter(chips);
+                    const seen = new Set(pageFiltered.map(c => c.l));
+                    return [...pageFiltered, ...roleChips.filter(c => !seen.has(c.l))].slice(0, 9);
+                }
+            }
+            return roleChips;
         }
         for (const [k, chips] of Object.entries(CHIP_SETS)) {
-            if (p.includes(k)) return chips;
+            if (p.includes(k)) return filter(chips);
         }
-        return DEFAULT_CHIPS;
+        return (prof && activeProfile) ? prof.getPersonaChips(activeProfile) : DEFAULT_CHIPS;
     }
 
-    // ── Voice setup ────────────────────────────────────────────────────────────
+    // ── Voice setup (v18.2: 3 alternatives + vocabulary phrase biasing) ───────
     function setupRecognition() {
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SR) return null;
@@ -212,7 +239,7 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
         r.lang = 'en-IN';
         r.continuous = false;
         r.interimResults = true;
-        r.maxAlternatives = 1;
+        r.maxAlternatives = 3;
         return r;
     }
 
@@ -429,7 +456,7 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
                         <span id="vasy-logo"><svg viewBox="0 0 100 100" width="22" height="22" aria-hidden="true"><path d="M24 30 L50 76" stroke="#fff" stroke-width="15" stroke-linecap="round" fill="none"/><path d="M50 76 L74 26" stroke="#fff" stroke-width="15" stroke-linecap="round" fill="none"/><circle cx="79" cy="15" r="8" fill="#FFAE33"/></svg></span>
                         <div>
                             <div id="vasy-title">Vasy AI Agent</div>
-                            <div id="vasy-subtitle">v17 · drag me anywhere</div>
+                            <div id="vasy-subtitle">v18.2 · drag me anywhere</div>
                         </div>
                     </div>
                     <div id="vasy-header-btns">
@@ -476,6 +503,25 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
                     <p id="vasy-lang-note" style="font-size:10.5px;line-height:1.45;margin:6px 0 0;opacity:.75">
                         Speak or type in your language — Vasy understands the command in English and answers back in yours, on your device.
                     </p>
+                    <div id="vasy-role-box" style="margin-top:10px;padding:10px;border-radius:10px;background:var(--v-surface);border:1px solid var(--v-line);display:grid;gap:6px">
+                        <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:var(--v-accent)">👤 Your Role &amp; Personalization</div>
+                        <div id="vasy-role-status" style="font-size:12px;font-weight:700">Scanning your Vasy permissions…</div>
+                        <div style="display:flex;gap:6px">
+                            <select id="vasy-role-override" style="flex:1;padding:6px 8px;border-radius:8px;font-size:11.5px">
+                                <option value="">Auto-detect from ERP menu</option>
+                                <option value="owner">👑 Owner / Admin</option>
+                                <option value="manager">🏬 Store Manager</option>
+                                <option value="cashier">🧾 Cashier &amp; Billing</option>
+                                <option value="purchase">📦 Purchase &amp; Inventory</option>
+                                <option value="accountant">📊 Accountant &amp; Finance</option>
+                            </select>
+                            <button type="button" id="vasy-role-rescan" title="Quick refresh permissions" style="padding:6px 10px;border-radius:8px;border:1px solid var(--v-line);background:var(--v-card);font-size:11px;font-weight:700;cursor:pointer">Refresh</button>
+                        </div>
+                        <div style="display:flex;gap:6px;margin-top:2px">
+                            <button type="button" id="vasy-reset-setup" style="flex:1;padding:8px 9px;border-radius:8px;border:1px solid var(--v-accent);background:var(--v-card);color:var(--v-accent);font-size:11px;font-weight:800;cursor:pointer">🔄 Reset &amp; Re-run Account Setup</button>
+                            <button type="button" id="vasy-watch-tour" style="padding:8px 10px;border-radius:8px;border:none;background:linear-gradient(135deg,#E23B4E,#6B4CF6);color:#fff;font-size:11px;font-weight:700;cursor:pointer">⤢ Full Video</button>
+                        </div>
+                    </div>
                     <div id="vasy-ai-box">
                         <div class="vasy-ai-head">🧠 On-device AI &amp; learning</div>
                         <label id="vasy-ai-row"><input type="checkbox" id="vasy-ai-on"> <span id="vasy-ai-status">Checking Chrome's built-in model…</span></label>
@@ -592,7 +638,7 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
             removeTyping();
             setBusy(false);
             enable();
-            addMsg('⚠️ VasyERP extension was reloaded — please <b>refresh this page</b> to reconnect.', 'vm-bot vm-error');
+            addMsg('⚠️ Vasy AI Agent was reloaded — please <b>refresh this page</b> to reconnect.', 'vm-bot vm-error');
         }
         function safeSet(data, cb) {
             try {
@@ -821,13 +867,17 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
         function openPanel() {
             panel.classList.remove('vasy-hidden');
             fab.classList.add('vasy-fab-open');
-            refreshContext();
-            if (!input.disabled) input.focus();
+            // Defer chip DOM rebuild & input.focus() to next animation frame so
+            // opening the panel never triggers a synchronous full-table layout reflow on slow PCs!
+            requestAnimationFrame(() => {
+                refreshContext();
+                if (!panel.classList.contains('vasy-hidden') && !input.disabled) input.focus();
+            });
             // the on-device model takes seconds to open a session — start it now, not when a hard
             // sentence arrives, and keep it alive while the chat is open (the service worker
             // otherwise sleeps after 30 s and drops the session)
             const warm = () => { try { chrome.runtime.sendMessage({ action: 'ai_warm' }).catch(() => {}); } catch (e) {} };
-            if (Date.now() - _aiWarmAt > 20000) { _aiWarmAt = Date.now(); warm(); }
+            if (Date.now() - _aiWarmAt > 20000) { _aiWarmAt = Date.now(); setTimeout(warm, 50); }
             if (!_aiKeepAlive) _aiKeepAlive = setInterval(() => {
                 if (panel.classList.contains('vasy-hidden') || document.hidden) { clearInterval(_aiKeepAlive); _aiKeepAlive = null; return; }
                 warm();
@@ -838,6 +888,8 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
             panel.classList.add('vasy-hidden');
             fab.classList.remove('vasy-fab-open');
             stopListening();
+            // Pause inline setup video when panel is closed so low-spec PCs spend 0% CPU decoding hidden video
+            try { document.getElementById('vasy-ob-player')?.pause(); } catch (e) {}
         }
 
         function refreshContext() {
@@ -885,7 +937,7 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
                 if (!progressEl) return;
                 const s = Math.round((Date.now() - progressT0) / 1000);
                 const t = progressEl.querySelector('.vp-time');
-                if (s >= 6) t.textContent = s >= 20 ? ` · ${s}s — VasyERP is taking its time` : ` · ${s}s`;
+                if (s >= 6) t.textContent = s >= 20 ? ` · ${s}s — Vasy is taking its time` : ` · ${s}s`;
                 if (s >= 20) progressEl.querySelector('.vp-stop').hidden = false;
             }, 1000);
         }
@@ -910,7 +962,7 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
                 safeSet({ awaitingResult: false });
                 stopProgress(false);
                 setBusy(false); enable(); removeTyping();
-                addMsg('⏱️ <b>No answer from the page in 90 s.</b> VasyERP may still be saving — look at the screen before sending it again, so nothing is entered twice.', 'vm-bot vm-error', 'No answer from the page. Check VasyERP before trying again.');
+                addMsg('⏱️ <b>No answer from the page in 90 s.</b> Vasy may still be saving — look at the screen before sending it again, so nothing is entered twice.', 'vm-bot vm-error', 'No answer from the page. Check Vasy before trying again.');
             }, 90000);
         }
 
@@ -964,11 +1016,14 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
         function voicePhrases() {
             try {
                 if (typeof SpeechRecognitionPhrase === 'undefined') return null;
-                const words = ['purchase order', 'sales order', 'sales invoice', 'GRN', 'material inward', 'supplier bill',
+                const base = ['purchase order', 'sales order', 'sales invoice', 'GRN', 'material inward', 'supplier bill',
                     'delivery challan', 'estimate', 'credit note', 'debit note', 'receipt', 'payment', 'expense', 'stock transfer',
                     'stock adjustment', 'opening stock', 'material consumption', 'material creation', 'journal voucher',
-                    'trial balance', 'profit and loss', 'general ledger', 'GST', 'MRP', 'purchase price', 'customer', 'supplier'];
-                return words.map(w => new SpeechRecognitionPhrase(w, 3.0));
+                    'trial balance', 'profit and loss', 'general ledger', 'GST', 'MRP', 'purchase price', 'customer', 'supplier',
+                    'kitna bacha hai', 'kitna baaki hai', 'aaj ka sale'];
+                const extra = (storeVocab && Array.isArray(storeVocab.terms)) ? storeVocab.terms.slice(0, 45) : [];
+                const words = [...new Set([...base, ...extra])];
+                return words.map(w => new SpeechRecognitionPhrase(w, 3.5));
             } catch (e) { return null; }
         }
         // Hands-free: after each reply (and after it has been read aloud), listen again.
@@ -1002,9 +1057,15 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
             recognition.onresult = e => {
                 let interim = '';
                 let final_ = '';
+                const pick = window.__vasyProfiler && window.__vasyProfiler.pickBestTranscript;
                 for (const r of e.results) {
-                    if (r.isFinal) final_ += r[0].transcript;
-                    else interim += r[0].transcript;
+                    if (r.isFinal) {
+                        const alts = [];
+                        for (let k = 0; k < r.length; k++) alts.push(r[k]);
+                        final_ += pick ? pick(alts, storeVocab.terms) : r[0].transcript;
+                    } else {
+                        interim += r[0].transcript;
+                    }
                 }
                 input.value = final_ || interim;
                 if (final_) voiceText.textContent = `"${final_}"`;
@@ -1255,7 +1316,8 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
             setIcon(ghostBtn, on ? 'eyeOff' : 'eye');
             ghostBtn.title = on ? 'Make the chat solid again (Alt+G)' : 'See-through — read the ERP page behind the chat (Alt+G)';
             const sub = document.getElementById('vasy-subtitle');
-            if (sub) sub.textContent = on ? 'See-through · click the eye to bring it back' : 'v17 · drag me anywhere';
+            const roleTag = (activeProfile && activeProfile.personaShort) ? ` · ${activeProfile.personaShort}` : '';
+            if (sub) sub.textContent = on ? 'See-through · click the eye to bring it back' : `v18.2${roleTag} · drag me anywhere`;
         }
         miniBtn.addEventListener('click', () => toggleMini());
         ghostBtn.addEventListener('click', () => toggleGhost());
@@ -1634,6 +1696,7 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
         // ── Incoming agent_result ─────────────────────────────────────────────
         chrome.runtime.onMessage.addListener(req => {
             if (req.action !== 'agent_result') return;
+            (async () => {
 
             // ── Batch selection needed: product has multiple batches ───────────
             if (req.status === 'batch_needed') {
@@ -1691,11 +1754,26 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
                            // the offered answers: a reply that matches none of them is a new request
                            conversationState.choiceValues = req.choices.map(c => String(c.value || '')).slice(0, 8); }
             }
+            const finishedEntity = conversationState.entity;
+            const finishedFields = { ...(conversationState.fields || {}) };
+            const profApi = window.__vasyProfiler;
+
             if (req.status === 'success') {
-                const msg = `✅ <b>${req.title || cheer()}</b>${req.message ? '<br><small>' + req.message + '</small>' : ''}`;
+                let roiLine = '';
+                if (profApi && profApi.recordTaskSavings && finishedEntity) {
+                    try {
+                        const roi = await profApi.recordTaskSavings(finishedEntity);
+                        roiLine = `<br><small style="color:var(--v-ok);font-weight:600">⚡ Saved ~${roi.addedClicks} manual clicks (~${roi.addedSecs}s) · Total saved: ${roi.totalClicks} clicks</small>`;
+                    } catch (e) {}
+                }
+                const msg = `✅ <b>${req.title || cheer()}</b>${req.message ? '<br><small>' + req.message + '</small>' : ''}${roiLine}`;
                 // Speak the full result (title + details) when 🔊 is on
                 const spoken = [(req.title || 'Done'), (req.message || '').replace(/<[^>]*>/g, ' ')].join('. ');
-                addMsg(msg, 'vm-bot vm-success', spoken);
+                const sm = addMsg(msg, 'vm-bot vm-success', spoken);
+                if (!hasChoices && profApi && profApi.getNextStepFollowUps) {
+                    const nexts = profApi.getNextStepFollowUps(finishedEntity, finishedFields, req.message || '', activeProfile);
+                    if (nexts.length) attachChoices(sm, nexts);
+                }
                 celebrate();
             } else if (req.status === 'info') {
                 // Info = the flow is mid-way (e.g. "select the PO then save") —
@@ -1706,15 +1784,26 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
                 const terminal = /^(PartyBalance|StockQuery|OpenDoc|PageQA|Report|SalesRegister|Vina|VinaRead|Setting)$/.test(conversationState.entity || '')
                               || /^(search|view|open|query|fetch|list|lookup|toggle)$/.test(conversationState.action || '');
                 keepState = !!conversationState.entity && !terminal;
-                const im = addMsg(`ℹ️ ${req.title ? '<b>' + req.title + '</b> ' : ''}${req.message}`, 'vm-bot', req.message?.replace(/<[^>]*>/g,''));
+                let roiLine = '';
+                if (terminal && profApi && profApi.recordTaskSavings && finishedEntity && !/restricted for your role/i.test(req.title || '')) {
+                    try {
+                        const roi = await profApi.recordTaskSavings(finishedEntity);
+                        roiLine = `<br><small style="opacity:.72">⚡ Saved ~${roi.addedClicks} clicks · Total saved: ${roi.totalClicks} clicks</small>`;
+                    } catch (e) {}
+                }
+                const im = addMsg(`ℹ️ ${req.title ? '<b>' + req.title + '</b> ' : ''}${req.message}${roiLine}`, 'vm-bot', req.message?.replace(/<[^>]*>/g,''));
                 if (hasChoices) { attachChoices(im, req.choices); keepState = !!conversationState.entity; }
+                else if (terminal && profApi && profApi.getNextStepFollowUps && !/restricted for your role/i.test(req.title || '')) {
+                    const nexts = profApi.getNextStepFollowUps(finishedEntity, finishedFields, req.message || '', activeProfile);
+                    if (nexts.length) attachChoices(im, nexts);
+                }
             } else {
                 // Recoverable failures: keep the task context and drop only the failed
                 // field, so the user's next message is treated as the correction.
                 const plain = (req.message || '').replace(/<[^>]*>/g, '');
                 let hint = 'Tweak the details and try again — I\'m right here.';
                 if (req.title === 'Signed out' || /session has expired/i.test(plain)) {
-                    hint = '🔑 Sign in to VasyERP in this tab, then send the same command again.';
+                    hint = '🔑 Sign in to Vasy in this tab, then send the same command again.';
                     keepState = false;
                 } else if (/multiple close matches/i.test(plain) && conversationState.entity) {
                     delete conversationState.fields.supplierName;
@@ -1745,6 +1834,7 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
             setBusy(false); enable();
             input.focus();
             setTimeout(refreshContext, 500);
+            })();
         });
 
         // ── Sequential multi-task execution ───────────────────────────────────
@@ -1858,7 +1948,7 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
             // Client-side scope guard — reject obvious non-ERP queries without any API call
             if (!opts.retry && isOffTopic(text)) {
                 addMsg(text, 'vm-user');
-                addMsg("I'm your VasyERP assistant and can only help with ERP tasks — contacts, orders, inventory, invoices, reports, payments, and more. What would you like to do in VasyERP?", 'vm-bot');
+                addMsg("I'm your Vasy AI assistant and can only help with store & ERP tasks — contacts, orders, inventory, invoices, reports, payments, and more. What would you like to do in Vasy?", 'vm-bot');
                 input.value = ''; historyIdx = -1; return;
             }
 
@@ -1879,7 +1969,7 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
 
             if (!chrome?.runtime?.sendMessage) {
                 removeTyping();
-                addMsg('⚠️ VasyERP extension was reloaded — please refresh this page to reconnect.', 'vm-bot vm-error');
+                addMsg('⚠️ Vasy AI Agent was reloaded — please refresh this page to reconnect.', 'vm-bot vm-error');
                 enable(); return;
             }
 
@@ -1924,11 +2014,44 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
                 const badge = srcBadge(intent._source) + langBadge(intent._userLang);
                 const icon  = srcIcon(intent._source);
 
-                // scope enforcement (the parser's scope gate)
+                // scope enforcement & v18.2 human common-sense actions
+                if (intent.action === 'cancel_task') {
+                    conversationState = { entity: null, action: null, fields: {} };
+                    safeSet({ conversationState, awaitingResult: false });
+                    addMsg(intent.botResponse || '⏸️ Paused and cleared.', 'vm-bot');
+                    enable(); return;
+                }
+                if (intent.action === 'agent_faq') {
+                    addMsg(intent.botResponse || '', 'vm-bot');
+                    enable(); return;
+                }
+                if (intent.action === 'rerun_setup') {
+                    conversationState = { entity: null, action: null, fields: {} };
+                    safeSet({ conversationState });
+                    if (window.__vasyTriggerSetupReset) window.__vasyTriggerSetupReset();
+                    else addMsg(intent.botResponse || '🔄 Re-running setup…', 'vm-bot');
+                    enable(); return;
+                }
+                if (intent.action === 'account_summary') {
+                    const html = (window.__vasyProfiler && window.__vasyProfiler.formatAccountSummaryHtml)
+                        ? await window.__vasyProfiler.formatAccountSummaryHtml(activeProfile)
+                        : (intent.botResponse || '');
+                    addMsg(html, 'vm-bot');
+                    enable(); return;
+                }
+                if (intent.action === 'role_tips') {
+                    conversationState = { entity: null, action: null, fields: {} };
+                    safeSet({ conversationState });
+                    const html = (window.__vasyProfiler && window.__vasyProfiler.formatRoleTipsHtml)
+                        ? window.__vasyProfiler.formatRoleTipsHtml(activeProfile)
+                        : (intent.botResponse || '');
+                    addMsg(html, 'vm-bot');
+                    enable(); return;
+                }
                 if (intent.action === 'out_of_scope') {
                     conversationState = { entity: null, action: null, fields: {} };
                     safeSet({ conversationState });
-                    addMsg(badge + (intent.botResponse || "I can only assist with VasyERP tasks. Please ask about contacts, orders, inventory, payments, or reports."), 'vm-bot');
+                    addMsg(badge + (intent.botResponse || "I can only assist with Vasy business tasks. Please ask about contacts, orders, inventory, payments, or reports."), 'vm-bot');
                     enable(); return;
                 }
 
@@ -1942,6 +2065,12 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
                     addSys(`${icon} ⏳ ${intent.botResponse || 'Starting ' + intent.tasks.length + '-step task…'}`);
                     executeTaskChain(intent.tasks);
                 } else {
+                    // v18.2: Ground partial names & Company<->Person aliases against captured Account Intelligence!
+                    if (window.__vasyProfiler && window.__vasyProfiler.groundFieldsWithIntel && storeVocab && storeVocab.intel) {
+                        const g = window.__vasyProfiler.groundFieldsWithIntel(conversationState.entity, conversationState.fields, storeVocab.intel);
+                        conversationState.fields = g.fields;
+                        if (g.note) addSys(`↪ ${g.note}`);
+                    }
                     awaitingResult = true;
                     safeSet({ awaitingResult: true, awaitingSince: Date.now() });
                     setBusy(true);
@@ -1966,7 +2095,7 @@ if (!window.__vasyBubbleV11 && !/(?:^|\/)(?:html)?pdf(?:\/|$)/i.test(location.pa
         }
 
         function showHelp() {
-            addMsg(`<b>Vasy AI Agent v17 — Command Examples</b><br><br>
+            addMsg(`<b>Vasy AI Agent v18 — Command Examples</b><br><br>
 <b>🎤 Voice:</b> Click mic · <b>⌨️</b> Alt+V toggle · <b>↑↓</b> history · type <b>reset</b> to clear<br>
 <b>⇥ Tab:</b> grey text after what you type is a guess from your own past commands, names you've used and the command list — press <b>Tab</b> (or →) to take it<br>
 <b>🧠 Learns as you go:</b> a wording it doesn't know is read by Chrome's on-device AI (nothing leaves this computer); it asks before acting on that reading, and once a wording works it answers it instantly next time — ⚙️ Settings shows what it learned<br>
@@ -2074,9 +2203,231 @@ you confirm before it's written. Type <b>reset</b> to start a new task.</small>`
             enable();
         }
 
-        // Initial chip render
+        // Initial chip render + v18.2 Smart Role Profiler & First-Run Video Onboarding
         renderChips(getChips());
         ctxModule.textContent = getModuleName();
+
+        (async function initV182Profile() {
+            const profApi = window.__vasyProfiler;
+            if (!profApi) return;
+            if (profApi.isLowSpecMachine()) rootEl.classList.add('vasy-lite');
+
+            const applyProfileUI = (prof) => {
+                activeProfile = prof;
+                const sub = document.getElementById('vasy-subtitle');
+                if (sub && !panel.classList.contains('vasy-ghost')) {
+                    sub.textContent = `v18.2 · ${prof.personaEmoji || ''} ${prof.personaShort || prof.personaLabel} · drag me`;
+                }
+                const rs = document.getElementById('vasy-role-status');
+                if (rs) rs.textContent = `${prof.personaEmoji} ${prof.personaLabel} (${prof.moduleCount || 0} active menus)`;
+                renderChips(getChips());
+            };
+
+            let _setupTimerIv = null;
+            const destroySetupVideos = (root = document) => {
+                root.querySelectorAll('#vasy-ob-player, .vasy-onboard-card video').forEach(v => {
+                    try {
+                        v.pause();
+                        v.querySelectorAll('source').forEach(s => s.remove());
+                        v.removeAttribute('src');
+                        v.load();
+                    } catch (e) {}
+                });
+            };
+            const showFirstRunSetupCard = async (prof, forceShow, totalSec = (profApi.VIDEO_LINKS.setupDurationSec || 135)) => {
+                if (_setupTimerIv) { clearInterval(_setupTimerIv); _setupTimerIv = null; }
+                destroySetupVideos(document);
+                document.querySelectorAll('.vasy-onboard-card').forEach(n => n.remove());
+                if (forceShow) openPanel();
+
+                const card = document.createElement('div');
+                card.className = 'vasy-onboard-card';
+                const webmUrl  = profApi.VIDEO_LINKS.setupWebmUrl;
+                const mp4Url   = profApi.VIDEO_LINKS.setupEmbedUrl;
+                const localUrl = chrome.runtime.getURL(profApi.VIDEO_LINKS.localPreview || 'media/setup-walkthrough.mp4');
+                const fmtMMSS  = s => {
+                    const m = Math.floor(Math.max(0, s) / 60), r = Math.max(0, s) % 60;
+                    return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+                };
+
+                card.innerHTML = `
+                    <div class="vasy-onboard-head">
+                        <span id="vasy-ob-title">⚙️ Account Setup in Progress…</span>
+                        <span class="vasy-onboard-badge" id="vasy-ob-badge">⏱️ ${fmtMMSS(totalSec)} left</span>
+                    </div>
+                    <div class="vasy-onboard-note" id="vasy-ob-note" style="font-size:11px;line-height:1.42;color:var(--v-muted)">
+                        First-time Vasy account indexing usually takes <b>120–150 seconds</b> in the background while your AI Agent learns your role, products &amp; contacts locally. Watch what it can do while we set up!
+                    </div>
+                    <div class="vasy-onboard-vid" id="vasy-ob-vid">
+                        <video id="vasy-ob-player" autoplay muted controls playsinline referrerpolicy="no-referrer" style="max-height:185px;object-fit:contain;background:#090714">
+                            <source src="${webmUrl}" type="video/webm">
+                            <source src="${mp4Url}" type="video/mp4">
+                            <source src="${localUrl}" type="video/mp4">
+                        </video>
+                        <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 8px;background:#130f26;color:#e9e4ff;font-size:10.5px;gap:6px">
+                            <button type="button" id="vasy-ob-unmute" style="border:none;background:linear-gradient(135deg,#E23B4E,#6B4CF6);color:#fff;padding:3px 9px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer">🔊 Unmute Audio Guide</button>
+                            <div style="display:flex;gap:8px;align-items:center">
+                                <button type="button" id="vasy-ob-full" style="border:none;background:transparent;color:#b8abff;font-size:10.5px;font-weight:700;cursor:pointer">⤢ Theater View</button>
+                                <button type="button" id="vasy-ob-skip" style="border:none;background:transparent;color:#9c94bc;font-size:10.5px;font-weight:600;cursor:pointer">Fast-finish →</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="vasy-onboard-bar"><div class="vasy-onboard-fill" id="vasy-ob-fill" style="width:6%"></div></div>
+                    <div class="vasy-onboard-steps" id="vasy-ob-step">Stage 1/5 · Scanning your Vasy role, sidebar menus &amp; access permissions…</div>
+                `;
+                log.insertBefore(card, log.firstChild.nextSibling || null);
+                log.scrollTop = 0;
+
+                const player  = card.querySelector('#vasy-ob-player');
+                const unmuteB = card.querySelector('#vasy-ob-unmute');
+                if (player) {
+                    player.addEventListener('error', () => {
+                        if (player.src !== localUrl) { player.src = localUrl; player.play().catch(() => {}); }
+                    }, true);
+                    player.play().catch(() => {});
+                }
+                unmuteB?.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (!player) return;
+                    player.muted = !player.muted;
+                    if (!player.muted) { player.volume = 1.0; player.play().catch(() => {}); }
+                    unmuteB.textContent = player.muted ? '🔊 Unmute Audio Guide' : '🔈 Mute Audio';
+                });
+                card.querySelector('#vasy-ob-full')?.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    chrome.runtime.sendMessage({ action: 'open_onboarding' }).catch(() => {});
+                });
+
+                const fill  = card.querySelector('#vasy-ob-fill');
+                const step  = card.querySelector('#vasy-ob-step');
+                const badge = card.querySelector('#vasy-ob-badge');
+                const title = card.querySelector('#vasy-ob-title');
+                const note  = card.querySelector('#vasy-ob-note');
+
+                const STAGES = [
+                    [0.00, 'Stage 1/5 · Scanning your Vasy role, sidebar menus &amp; access permissions…'],
+                    [0.20, 'Stage 2/5 · Indexing your store’s product catalog, SKUs, categories &amp; GST slabs…'],
+                    [0.45, 'Stage 3/5 · Learning customer &amp; supplier names for instant balances &amp; Tab autocomplete…'],
+                    [0.70, 'Stage 4/5 · Mapping active outlets, transfer routes, bank accounts &amp; payment modes…'],
+                    [0.86, 'Stage 5/5 · Calibrating English, Hinglish &amp; local voice phrases for this computer…'],
+                ];
+
+                let setupFinished = false;
+                const finishSetupUI = (pFinal) => {
+                    setupFinished = true;
+                    if (_setupTimerIv) { clearInterval(_setupTimerIv); _setupTimerIv = null; }
+                    const pf = pFinal || activeProfile || prof;
+                    if (fill) fill.style.width = '100%';
+                    if (badge) { badge.textContent = `${pf.personaEmoji} ${pf.personaShort} · Ready`; badge.style.background = '#16A34A'; }
+                    if (title) title.textContent = `${pf.personaEmoji} Personalized for ${pf.personaLabel}`;
+                    if (note) note.innerHTML = `Account indexing complete — running <b>100% locally</b> in your browser. Re-run anytime under <b>⚙️ Settings → Reset &amp; Re-run Account Setup</b>.`;
+                    if (step) {
+                        const mods = (pf.menuGroups || []).slice(0, 5).join(', ') || 'your active modules';
+                        step.innerHTML = `✓ Tailored shortcuts &amp; access guard to <b>${pf.moduleCount || 0} active menus</b> (${mods}). ` +
+                            `You can start typing or speaking below right away!`;
+                    }
+                    const skipB = card.querySelector('#vasy-ob-skip');
+                    if (skipB) skipB.textContent = '✕ Hide video';
+                };
+
+                card.querySelector('#vasy-ob-skip')?.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (!setupFinished) finishSetupUI(activeProfile || prof);
+                    else { destroySetupVideos(card); card.remove(); }
+                });
+
+                // Run real background vocabulary & role indexing immediately in parallel with the 135s guided tour timer!
+                const startedAt = Date.now();
+                _setupTimerIv = setInterval(() => {
+                    const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+                    const left = Math.max(0, totalSec - elapsed);
+                    const pct = Math.min(99, Math.max(6, Math.round((elapsed / totalSec) * 100)));
+                    if (fill) fill.style.width = `${pct}%`;
+                    if (badge) badge.textContent = `⏱️ ${fmtMMSS(left)} left`;
+                    const frac = elapsed / totalSec;
+                    let curStage = STAGES[0][1];
+                    for (const [th, txt] of STAGES) { if (frac >= th) curStage = txt; }
+                    if (step) step.innerHTML = curStage;
+                    if (left <= 0) finishSetupUI(activeProfile || prof);
+                }, 1000);
+
+                // Background vocabulary indexing (non-blocking — user can already chat anytime!)
+                (async () => {
+                    const vocab = await profApi.seedStoreVocabulary(prof.allowedRoutes || []);
+                    storeVocab = vocab || storeVocab;
+                    for (const nm of (storeVocab.products || []).slice(0, 25)) {
+                        const q = `stock of ${nm}`;
+                        if (!SUGGESTIONS.includes(q)) SUGGESTIONS.push(q);
+                    }
+                    for (const nm of (storeVocab.parties || []).slice(0, 25)) {
+                        const q = `how much does ${nm} owe`;
+                        if (!SUGGESTIONS.includes(q)) SUGGESTIONS.push(q);
+                    }
+                })().catch(() => {});
+            };
+
+            // Global & message trigger for manual "Reset & Re-run Account Setup"
+            const triggerFullResetAndSetup = async () => {
+                settings.classList.add('vasy-hidden');
+                openPanel();
+                const ov = document.getElementById('vasy-role-override')?.value || null;
+                const pFresh = await profApi.resetAndRescanWorkspace(ov);
+                applyProfileUI(pFresh);
+                await showFirstRunSetupCard(pFresh, true, profApi.VIDEO_LINKS.setupDurationSec || 135);
+            };
+            window.__vasyTriggerSetupReset = triggerFullResetAndSetup;
+
+            chrome.runtime.onMessage.addListener((m, _s, sendResp) => {
+                if (m && m.action === 'trigger_rerun_setup') {
+                    triggerFullResetAndSetup().then(() => sendResp({ ok: true })).catch(() => sendResp({ ok: false }));
+                    return true;
+                }
+            });
+
+            const { profile, isFirstRun } = await profApi.loadOrDetectProfile();
+            applyProfileUI(profile);
+
+            if (isFirstRun) {
+                openPanel();
+                await showFirstRunSetupCard(profile, true, profApi.VIDEO_LINKS.setupDurationSec || 135);
+            } else {
+                const idle = window.requestIdleCallback || (fn => setTimeout(fn, 1200));
+                idle(async () => {
+                    const vocab = await profApi.seedStoreVocabulary(profile.allowedRoutes || []);
+                    if (vocab) storeVocab = vocab;
+                });
+            }
+
+            // Passively observe visible table/dashboard entities after render so accountIntel keeps getting smarter!
+            setTimeout(() => {
+                profApi.observeLiveAccountDom().then(intel => {
+                    if (intel) storeVocab.intel = intel;
+                    // Personalize input placeholder with real store product/party names!
+                    const sampleProd = intel && intel.products && intel.products[0] && intel.products[0].name;
+                    const sampleParty = intel && intel.contacts && intel.contacts[0] && (intel.contacts[0].company || intel.contacts[0].person);
+                    if (sampleProd && input && /Type a command/i.test(input.placeholder || '')) {
+                        input.placeholder = `Try "stock of ${sampleProd.slice(0, 22)}"${sampleParty ? ` or "${sampleParty.slice(0, 18)} ka baki"` : ''}`;
+                    }
+                }).catch(() => {});
+            }, 2200);
+
+            // Wire Settings role switcher, full reset & video tour buttons
+            document.getElementById('vasy-watch-tour')?.addEventListener('click', () => {
+                chrome.runtime.sendMessage({ action: 'open_onboarding' }).catch(() => {});
+            });
+            document.getElementById('vasy-reset-setup')?.addEventListener('click', triggerFullResetAndSetup);
+            document.getElementById('vasy-role-rescan')?.addEventListener('click', async () => {
+                const ov = document.getElementById('vasy-role-override')?.value || null;
+                const p2 = await profApi.scanAndSaveWorkspace(ov);
+                applyProfileUI(p2);
+                addSys(`${p2.personaEmoji} Refreshed permissions: ${p2.personaLabel} (${p2.moduleCount || 0} active menus).`);
+            });
+            document.getElementById('vasy-role-override')?.addEventListener('change', async (e) => {
+                const p2 = await profApi.scanAndSaveWorkspace(e.target.value || null);
+                applyProfileUI(p2);
+                addSys(`${p2.personaEmoji} Switched profile to ${p2.personaLabel}.`);
+            });
+        })();
     }
 
     // ── Global safety net: catch any context-invalidated rejections ───────────
@@ -2089,7 +2440,7 @@ you confirm before it's written. Type <b>reset</b> to start a new task.</small>`
                 const d = document.createElement('div');
                 d.id = 'vasy-ctx-err';
                 d.className = 'vm vm-bot vm-error';
-                d.innerHTML = '⚠️ VasyERP extension was reloaded — please <b>refresh this page</b> to reconnect.';
+                d.innerHTML = '⚠️ Vasy AI Agent was reloaded — please <b>refresh this page</b> to reconnect.';
                 log.appendChild(d);
                 log.scrollTop = log.scrollHeight;
             }

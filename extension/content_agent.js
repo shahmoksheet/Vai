@@ -2331,12 +2331,14 @@ async function searchInTable(query) {
     if (!query) return false;
     // the visible box first — tabbed pages (/item-masters) keep one per tab in the DOM
     // …and never the ERP header's own boxes ("Jump to anywhere…", "Search shortcuts, downloads, sessions…")
-    const onScreen = e => e && e.getClientRects().length && !e.closest('[class*="helpSidebar" i],[class*="supportSidebar" i],.m-header')
+    const onScreen = e => e && e.getClientRects().length
+                       && e.id !== 'global_search_web' && e.id !== 'global_search'
+                       && !e.closest('[class*="helpSidebar" i],[class*="supportSidebar" i],.header-search-cluster,.m-header,header,[role="dialog"]')
                        && !/shortcut|download|session|jump\s+to|run\s+a\s+command/i.test(e.placeholder || '');
     const SEARCH_SEL = 'input[placeholder*="Search" i]:not(#global_search_web):not([id="global_search"])';
-    const box = [document.getElementById('datatableCustomSearchInput'), ...pageQSA('input.search-input'), ...pageQSA(SEARCH_SEL)].find(onScreen)
+    const box = [document.getElementById('datatableCustomSearchInput'), ...pageQSA('.custom-toolbar-revamp-container input.search-input'), ...pageQSA('input.search-input'), ...pageQSA(SEARCH_SEL)].find(onScreen)
              || document.getElementById('datatableCustomSearchInput')
-             || pageQS('input.search-input')
+             || [...pageQSA('input.search-input')].find(e => e.id !== 'global_search_web' && e.id !== 'global_search' && !/jump\s+to|run\s+a\s+command/i.test(e.placeholder || ''))
              || pageQS(SEARCH_SEL);
     _lastSearchBox = box || null;
     if (!box) return false;
@@ -2636,6 +2638,7 @@ function rsOuter(inp) {
     return (ctrl && ctrl.parentElement) || (inp && inp.closest('[class*="-container"]')) || (inp && inp.parentElement);
 }
 function findReactSelectInput(idOrLabel) {
+    if (idOrLabel && idOrLabel.nodeType === 1) return idOrLabel;
     const direct = typeof idOrLabel === 'string' && document.getElementById(idOrLabel);
     if (direct) return direct;
 
@@ -2666,7 +2669,16 @@ function findReactSelectInput(idOrLabel) {
 // must not be treated as a failure by the caller.
 async function fillReactSelect(inputIdOrLabel, value, ms = 1800, what = '') {
     if (!value) return false;
-    const inp = findReactSelectInput(inputIdOrLabel);
+    let inp = findReactSelectInput(inputIdOrLabel);
+    if (!inp && !(inputIdOrLabel instanceof Element)) {
+        // Cold React code-split chunks (/transfer/create, /item/new, /transactions/new)
+        // can take 2–6s to mount on first visit or slower PCs — poll until mounted!
+        const deadline = Date.now() + Math.max(7000, ms);
+        while (!inp && Date.now() < deadline) {
+            await sleep(250);
+            inp = findReactSelectInput(inputIdOrLabel);
+        }
+    }
     if (!inp) return false;
 
     const idn  = (inp.id.match(/^react-select-(.+)-input$/) || [])[1];
@@ -2755,12 +2767,67 @@ async function fillReactSelect(inputIdOrLabel, value, ms = 1800, what = '') {
 async function createContact(data) {
     const typeMap = {customer:'customers', supplier:'suppliers', transport:'transport'};
     const typeVal = typeMap[(data.contactType||'Customer').toLowerCase()] || 'customers';
+    const typeLabel = typeVal === 'suppliers' ? 'Supplier' : typeVal === 'transport' ? 'Transport' : 'Customer';
+
+    // ── v18: React /contact/new SPA (MUI + react-select, verified 30/12/2026) ──
+    await settle(900);
+    const isReactContact = !pageQS('input[name="typeOfContact"]')
+        && (!!document.getElementById('firstName') || !!pageQS('input[name="phone"],input[name="altPhone"]'));
+    if (isReactContact) {
+        const modeText = typeVal === 'suppliers' ? /supplier\s*\/\s*vendor/i
+                       : typeVal === 'transport' ? /^transport/i
+                       : /^customer\b/i;
+        const modeBtn = [...pageQSA('button')].find(b => b.offsetParent && modeText.test((b.innerText || '').trim()));
+        if (modeBtn) { modeBtn.click(); await sleep(350); }
+
+        // Customer type defaults to "Wholesaler" on the new React form — always click explicitly.
+        if (typeVal === 'customers') {
+            const wantCustType = (data.businessType || '').toLowerCase() === 'wholesaler' ? /^wholesaler$/i
+                               : (data.businessType || '').toLowerCase() === 'merchant'   ? /^merchant$/i
+                               : (data.businessType || '').toLowerCase() === 'other'      ? /^other$/i
+                               : /^retailer$/i;
+            const ctBtn = [...pageQSA('button')].find(b => b.offsetParent && wantCustType.test((b.innerText || '').trim()));
+            if (ctBtn) { ctBtn.click(); await sleep(200); }
+        } else if (typeVal === 'suppliers' && data.businessType) {
+            const stBtn = [...pageQSA('button')].find(b => b.offsetParent && new RegExp(`^${data.businessType}$`, 'i').test((b.innerText || '').trim()));
+            if (stBtn) { stBtn.click(); await sleep(200); }
+        }
+
+        const fullName = [data.firstName, data.lastName].filter(Boolean).join(' ').trim();
+        const companyName = data.companyName || (typeVal === 'customers' ? '' : fullName);
+        if (data.firstName) setVal(document.getElementById('firstName'), data.firstName);
+        if (data.lastName)  setVal(document.getElementById('lastName'),  data.lastName);
+        if (companyName)    setVal(document.getElementById('company') || pageQS('input[name="company"]'), companyName);
+        if (data.email)     setVal(document.getElementById('email') || pageQS('input[name="email"]'), data.email);
+        if (data.mobile) {
+            setVal(pageQS('input[name="phone"]'), data.mobile);
+            setVal(pageQS('input[name="altPhone"]'), data.mobile);
+        }
+        if (data.telephone) setVal(document.getElementById('telephone') || pageQS('input[name="telephone"]'), data.telephone);
+        if (data.gstin) {
+            await fillReactSelect(/tax\s*type/i, 'Registered', 1800, 'tax type');
+            await sleep(250);
+            const gstInp = pageQS('input[name="taxId"]');
+            if (gstInp && !gstInp.disabled) setVal(gstInp, data.gstin);
+        }
+        if (data.remark) setVal(pageQS('textarea[name="remarks"],input[name="remarks"]'), data.remark);
+        if (data.creditLimit) setVal(pageQS('input[name="creditLimit"]'), String(data.creditLimit));
+
+        const submitRe = typeVal === 'suppliers' ? /^create\s+supplier$/i
+                       : typeVal === 'transport' ? /^create\s+transport$/i
+                       : /^create\s+customer$/i;
+        const saveBtn = [...pageQSA('button[type="submit"],button')].find(b => b.offsetParent && submitRe.test((b.innerText || '').trim()));
+        watchResult(`${typeLabel} Created`, [`/contact/${typeVal}/`]);
+        if (saveBtn) { saveBtn.click(); return; }
+        if (!clickSaveBtn()) reply('error', null, 'Create button not found on the new Contact form.');
+        return;
+    }
+
     // The contact TYPE decides which lists the record appears in — a supplier
     // saved as a customer is invisible to every purchase order. This used to be
     // best-effort: no radio found → silently saved as the default (customer), and
     // any /contact/… landing counted as success. Wait for the radio, confirm it
     // stuck, and refuse to save otherwise.
-    const typeLabel = typeVal === 'suppliers' ? 'Supplier' : typeVal === 'transport' ? 'Transport' : 'Customer';
     const typeRadio = await waitForEl(() =>
         pageQS(`input[name="typeOfContact"][value="${typeVal}"]`), 6000);
     if (!typeRadio) {
@@ -2928,6 +2995,70 @@ async function createEmployee(data) {
 }
 
 async function createProduct(data) {
+    // ── v18: React /item/new SPA (verified 30/12/2026) ────────────────────────
+    await settle(900);
+    const reactProdName = pageQS('input[name="productName"]');
+    if (reactProdName) {
+        setVal(reactProdName, data.productName);
+        const printInp = pageQS('input[name="printName"]');
+        if (printInp && !printInp.value) setVal(printInp, data.productName);
+        if (data.barcode || data.itemCode) {
+            setVal(pageQS('input[name="itemCode"]'), data.barcode || data.itemCode);
+        }
+        await sleep(250);
+
+        // Helper for exact-first react-select picks (avoids "18" matching "1862.0%"!)
+        const pickRSExact = async (labelRe, wantVal, what) => {
+            if (!wantVal) return true;
+            const ok = await fillReactSelect(labelRe, String(wantVal), 2500, what);
+            return ok;
+        };
+
+        if (data.category) {
+            const ok = await pickRSExact(/^category/i, data.category, 'category');
+            if (ok === 'asked') return;
+        }
+        if (data.brand) {
+            const ok = await pickRSExact(/^brand/i, data.brand, 'brand');
+            if (ok === 'asked') return;
+        }
+        if (data.unit) {
+            const ok = await pickRSExact(/^unit\b/i, data.unit, 'unit');
+            if (ok === 'asked') return;
+        }
+        if (data.taxRate != null && String(data.taxRate).trim() !== '') {
+            // Tax search trap: "18" returns Tax2_...(1862.0%) first — search exact GST label!
+            const rateNum = parseFloat(String(data.taxRate).replace(/[^\d.]/g, ''));
+            const gstLabel = isFinite(rateNum) ? `GST ${rateNum}(${rateNum.toFixed(1)}%)` : String(data.taxRate);
+            await pickRSExact(/purchase\s*tax/i, gstLabel, 'purchase tax');
+            await pickRSExact(/sales\s*tax/i, gstLabel, 'sales tax');
+        }
+
+        // Pricing inputs: Purchase price -> MRP -> Selling price
+        const setByLabel = (re, val) => {
+            if (val == null || val === '') return false;
+            const inp = [...pageQSA('input')].find(i => i.offsetParent && !i.disabled && re.test(labelNear(i) || ''));
+            if (inp) { setVal(inp, String(val)); return true; }
+            return false;
+        };
+        if (data.purchasePrice != null) setByLabel(/purchase\s*price/i, data.purchasePrice);
+        await sleep(200);
+        const mrpVal = data.mrp != null ? data.mrp : data.price;
+        if (mrpVal != null) setByLabel(/^mrp/i, mrpVal);
+        await sleep(200);
+        if (data.price != null) setByLabel(/selling\s*price/i, data.price);
+        await sleep(200);
+        if (data.openingQty != null && Number(data.openingQty) > 0) {
+            setByLabel(/opening\s*quantit/i, data.openingQty);
+        }
+
+        watchResult('Product Created', ['/item/']);
+        const saveBtn = [...pageQSA('button')].find(b => b.offsetParent && /^save\s+product$/i.test((b.innerText || '').trim()));
+        if (saveBtn) { saveBtn.click(); return; }
+        if (!clickSaveBtn()) reply('error', null, 'Save product button not found on /item/new.');
+        return;
+    }
+
     const nameEl = document.getElementById('name')
                 || pageQS('input[placeholder="Product Name"], input[placeholder*="Product Name" i]');
     setVal(nameEl, data.productName);
@@ -3797,6 +3928,68 @@ async function createCRMLead(data) {
 }
 
 async function createPayment(data) {
+    // ── v18: React /transactions/new SPA (replaces 404 /payment/new) ──────────
+    await settle(900);
+    if (/^\/transactions\/new/i.test(location.pathname) || pageQS('button.txn-form-typetab')) {
+        const payTab = [...pageQSA('button.txn-form-typetab,button')].find(b => b.offsetParent && /^payment\b/i.test((b.innerText || '').trim()));
+        if (payTab) { payTab.click(); await sleep(350); }
+        const mode = (data.paymentMode || 'Cash').toLowerCase();
+        const isBank = /bank|upi|online|cheque|neft|rtgs|imps|card/.test(mode);
+        const viaBtn = [...pageQSA('button.txn-switch-btn,button')].find(b => b.offsetParent && new RegExp(`^${isBank ? 'bank' : 'cash'}\\b`, 'i').test((b.innerText || '').trim()));
+        if (viaBtn) { viaBtn.click(); await sleep(350); }
+
+        const party = data.partyName || data.supplierName || data.vendorName;
+        if (party) {
+            const ok = await fillReactSelect(/paid\s*to/i, party, 4000, 'supplier')
+                    || await fillReactSelect('react-select-2-input', party, 4000, 'supplier');
+            if (ok === 'asked') return;
+            if (!ok) { await partyNotFound(party, 'supplier'); return; }
+            await sleep(500);
+        }
+        if (isBank) {
+            const bankInp = findReactSelectInput(/bank\s*account/i) || document.getElementById('react-select-6-input');
+            if (data.bank) {
+                await fillReactSelect(bankInp || /bank\s*account/i, data.bank, 2500, 'bank account');
+            } else if (bankInp) {
+                // Bank account* is mandatory when Mode is Bank/UPI — open & pick the first option if none named
+                const ctrl = bankInp.closest('[class*="__control"],[class*="-control"]') || bankInp.parentElement;
+                if (ctrl) ctrl.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+                bankInp.focus();
+                bankInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true }));
+                const idn = (bankInp.id.match(/^react-select-(.+)-input$/) || [])[1];
+                const optSel = idn ? `[id^="react-select-${idn}-option-"]` : '[id^="react-select-"][id*="-option-"]';
+                const firstOpt = await waitForEl(optSel, 2500);
+                if (firstOpt) { firstOpt.click(); await sleep(300); }
+            }
+        }
+        if (isBank && mode && mode !== 'bank') {
+            const modeLabel = /neft/i.test(mode) ? 'NEFT' : /rtgs/i.test(mode) ? 'RTGS' : /imps/i.test(mode) ? 'IMPS'
+                            : /cheque/i.test(mode) ? 'Cheque' : /card/i.test(mode) ? 'Card' : 'UPI';
+            await fillReactSelect(/^mode\b/i, modeLabel, 1800, 'mode');
+        }
+        const wantAlloc = (data.billNumber || data.againstBill) ? /against\s*voucher/i : /on\s*account/i;
+        const allocBtn = [...pageQSA('button.txn-switch-btn,button')].find(b => b.offsetParent && wantAlloc.test((b.innerText || '').trim()));
+        if (allocBtn) { allocBtn.click(); await sleep(350); }
+
+        const amtInp = pageQS('input[name="amount"]');
+        if (amtInp && data.amount != null && data.amount !== '' && !data.billNumber) {
+            setVal(amtInp, String(data.amount));
+        }
+        const ref = (data.reference || data.chequeNo || data.transactionId || '').replace(/[^a-zA-Z0-9]/g, '');
+        if (ref) {
+            const refInp = [...pageQSA('input')].find(i => i.offsetParent && /transaction\s*no|ref/i.test((i.name || '') + ' ' + (i.placeholder || '') + ' ' + labelNear(i)));
+            if (refInp) setVal(refInp, ref);
+        }
+        if (data.notes || data.description) setVal(pageQS('input[name="description"],textarea[name="description"]'), data.notes || data.description);
+
+        const extraNote = isBank ? 'Bank payments save as PENDING until you click <b>Accept</b> to clear them.' : '';
+        watchResult('Payment Recorded', ['/transactions/payment/'], extraNote);
+        const saveBtn = [...pageQSA('button[type="submit"],button')].find(b => b.offsetParent && /^save$/i.test((b.innerText || '').trim()));
+        if (saveBtn) { saveBtn.click(); return; }
+        if (!clickSaveBtn()) reply('error', null, 'Save button not found on /transactions/new.');
+        return;
+    }
+
     // Payment = outward money to supplier/vendor
     const mode = (data.paymentMode || 'Cash').toLowerCase();
     const isBankMode = mode.includes('bank') || mode.includes('upi') || mode.includes('online')
@@ -3884,6 +4077,68 @@ async function createPayment(data) {
 }
 
 async function createReceipt(data) {
+    // ── v18: React /transactions/new SPA (replaces 404 /receipt/new) ──────────
+    await settle(900);
+    if (/^\/transactions\/new/i.test(location.pathname) || pageQS('button.txn-form-typetab')) {
+        const recTab = [...pageQSA('button.txn-form-typetab,button')].find(b => b.offsetParent && /^receipt\b/i.test((b.innerText || '').trim()));
+        if (recTab) { recTab.click(); await sleep(350); }
+        const mode = (data.paymentMode || 'Cash').toLowerCase();
+        const isBank = /bank|upi|online|cheque|neft|rtgs|imps|card/.test(mode);
+        const viaBtn = [...pageQSA('button.txn-switch-btn,button')].find(b => b.offsetParent && new RegExp(`^${isBank ? 'bank' : 'cash'}\\b`, 'i').test((b.innerText || '').trim()));
+        if (viaBtn) { viaBtn.click(); await sleep(350); }
+
+        const party = data.partyName || data.customerName || data.clientName;
+        if (party) {
+            const ok = await fillReactSelect(/received\s*from/i, party, 4000, 'customer')
+                    || await fillReactSelect('react-select-2-input', party, 4000, 'customer');
+            if (ok === 'asked') return;
+            if (!ok) { await partyNotFound(party, 'customer'); return; }
+            await sleep(500);
+        }
+        if (isBank) {
+            const bankInp = findReactSelectInput(/bank\s*account/i) || document.getElementById('react-select-6-input');
+            if (data.bank) {
+                await fillReactSelect(bankInp || /bank\s*account/i, data.bank, 2500, 'bank account');
+            } else if (bankInp) {
+                // Bank account* is mandatory when Mode is Bank/UPI — open & pick the first option if none named
+                const ctrl = bankInp.closest('[class*="__control"],[class*="-control"]') || bankInp.parentElement;
+                if (ctrl) ctrl.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+                bankInp.focus();
+                bankInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true }));
+                const idn = (bankInp.id.match(/^react-select-(.+)-input$/) || [])[1];
+                const optSel = idn ? `[id^="react-select-${idn}-option-"]` : '[id^="react-select-"][id*="-option-"]';
+                const firstOpt = await waitForEl(optSel, 2500);
+                if (firstOpt) { firstOpt.click(); await sleep(300); }
+            }
+        }
+        if (isBank && mode && mode !== 'bank') {
+            const modeLabel = /neft/i.test(mode) ? 'NEFT' : /rtgs/i.test(mode) ? 'RTGS' : /imps/i.test(mode) ? 'IMPS'
+                            : /cheque/i.test(mode) ? 'Cheque' : /card/i.test(mode) ? 'Card' : 'UPI';
+            await fillReactSelect(/^mode\b/i, modeLabel, 1800, 'mode');
+        }
+        const wantAlloc = (data.invoiceNumber || data.againstBill) ? /against\s*voucher/i : /on\s*account/i;
+        const allocBtn = [...pageQSA('button.txn-switch-btn,button')].find(b => b.offsetParent && wantAlloc.test((b.innerText || '').trim()));
+        if (allocBtn) { allocBtn.click(); await sleep(350); }
+
+        const amtInp = pageQS('input[name="amount"]');
+        if (amtInp && data.amount != null && data.amount !== '' && !data.invoiceNumber) {
+            setVal(amtInp, String(data.amount));
+        }
+        const ref = (data.reference || data.chequeNo || data.transactionId || data.utrNo || '').replace(/[^a-zA-Z0-9]/g, '');
+        if (ref) {
+            const refInp = [...pageQSA('input')].find(i => i.offsetParent && /transaction\s*no|ref/i.test((i.name || '') + ' ' + (i.placeholder || '') + ' ' + labelNear(i)));
+            if (refInp) setVal(refInp, ref);
+        }
+        if (data.notes || data.description) setVal(pageQS('input[name="description"],textarea[name="description"]'), data.notes || data.description);
+
+        const extraNote = isBank ? 'Bank/UPI receipts save as PENDING until you click <b>Accept</b> to clear them.' : '';
+        watchResult('Receipt Recorded', ['/transactions/receipt/'], extraNote);
+        const saveBtn = [...pageQSA('button[type="submit"],button')].find(b => b.offsetParent && /^save$/i.test((b.innerText || '').trim()));
+        if (saveBtn) { saveBtn.click(); return; }
+        if (!clickSaveBtn()) reply('error', null, 'Save button not found on /transactions/new.');
+        return;
+    }
+
     // Receipt = inward money from customer
     const mode = (data.paymentMode || 'Cash').toLowerCase();
     const isBankMode = mode.includes('bank') || mode.includes('upi') || mode.includes('online')
@@ -4191,6 +4446,48 @@ function reassertToLocation(want = __vasyDestValue) {
 
 async function createStockTransfer(data) {
     await settle(1200);
+    // ── v18: React /transfer/create SPA (NEVER send Escape — it cancels!) ─────
+    if (/^\/transfer\/create/i.test(location.pathname) || pageQS('#stf-selectUnitEveryTime')) {
+        const term = data.toLocation || data.toBranch;
+        if (term) {
+            const ok = await fillReactSelect(/to\s*location/i, term, 3000, 'destination location');
+            if (ok === 'asked') return;
+            if (!ok) { reply('error', null, `Branch/Franchise "<b>${term}</b>" not found on Stock Transfer form. <b>Nothing was saved.</b>`); return; }
+            await sleep(500);
+        }
+        if (data.notes) setVal(pageQS('input[placeholder*="Printed on the challan" i],input[placeholder*="note" i]'), data.notes);
+        if (data.itemName) {
+            // Scroll the product search box up so the sticky footer never occludes options
+            const searchInp = findReactSelectInput(/type\s+item\s+code|scan\s+a\s+barcode/i)
+                           || [...pageQSA('input[id^="react-select-"][id$="-input"]')].find(i => /type\s+item\s+code|barcode/i.test(i.closest('[class*="control"]')?.innerText || ''));
+            if (searchInp) searchInp.scrollIntoView({ block: 'center' });
+            await sleep(250);
+            const okItem = await fillReactSelect(searchInp || /type\s+item\s+code|scan\s+a\s+barcode/i, data.itemName, 3000, 'product');
+            if (okItem === 'asked') return;
+            if (!okItem) { reply('error', null, `Product "<b>${data.itemName}</b>" not found. <b>Nothing was saved.</b>`); return; }
+            await sleep(600);
+            const qtyInps = [...pageQSA('input.ste-cell[placeholder="0"]')].filter(i => i.offsetParent);
+            const qInp = qtyInps[qtyInps.length - 1];
+            if (qInp && data.qty) setVal(qInp, String(data.qty));
+            if (data.price) {
+                const pInps = [...pageQSA('input.ste-cell[placeholder="Price"]')].filter(i => i.offsetParent);
+                const pInp = pInps[pInps.length - 1];
+                if (pInp) setVal(pInp, String(data.price));
+            }
+        }
+        watchResult('Stock Transfer Posted', ['/transfer/view/'], 'After posting, click <b>Dispatch</b> to move stock to In transit and generate the invoice.');
+        const postBtn = [...pageQSA('button')].find(b => b.offsetParent && /^post\b/i.test((b.innerText || '').trim()));
+        if (postBtn) {
+            postBtn.click();
+            await sleep(500);
+            const confirmBtn = [...pageQSA('button')].find(b => b.offsetParent && /confirm\s*&\s*post/i.test((b.innerText || '').trim()));
+            if (confirmBtn) confirmBtn.click();
+            return;
+        }
+        reply('error', null, 'Post button not found on /transfer/create.');
+        return;
+    }
+
     const term = data.toLocation || data.toBranch;
     if (term) {
         const ok = await pickToLocation(term);
@@ -4234,6 +4531,41 @@ async function createStockTransfer(data) {
 
 async function createStockTransferRequest(data) {
     await settle(1200);
+    // ── v18: React /transfer/request/create SPA (NEVER send Escape!) ──────────
+    if (/^\/transfer\/request\/create/i.test(location.pathname)) {
+        const term = data.toLocation || data.toBranch;
+        if (term) {
+            const ok = await fillReactSelect(/request\s*from/i, term, 3000, 'request from location');
+            if (ok === 'asked') return;
+            if (!ok) { reply('error', null, `Location "<b>${term}</b>" not found on Stock Transfer Request form. <b>Nothing was saved.</b>`); return; }
+            await sleep(500);
+        }
+        if (data.notes) setVal(pageQS('input.stf-compact-input[placeholder="Optional"]'), data.notes);
+        if (data.itemName) {
+            const searchInp = findReactSelectInput(/type\s+item\s+code|scan\s+a\s+barcode/i);
+            if (searchInp) searchInp.scrollIntoView({ block: 'center' });
+            await sleep(250);
+            const okItem = await fillReactSelect(searchInp || /type\s+item\s+code|scan\s+a\s+barcode/i, data.itemName, 3000, 'product');
+            if (okItem === 'asked') return;
+            if (!okItem) { reply('error', null, `Product "<b>${data.itemName}</b>" not found. <b>Nothing was saved.</b>`); return; }
+            await sleep(600);
+            const qtyInps = [...pageQSA('input.ste-cell[placeholder="0"]')].filter(i => i.offsetParent);
+            const qInp = qtyInps[qtyInps.length - 1];
+            if (qInp && data.qty) setVal(qInp, String(data.qty));
+        }
+        watchResult('Stock Transfer Request Sent', ['/transfer/request/']);
+        const sendBtn = [...pageQSA('button')].find(b => b.offsetParent && /save\s*&\s*send/i.test((b.innerText || '').trim()));
+        if (sendBtn) {
+            sendBtn.click();
+            await sleep(500);
+            const confirmBtn = [...pageQSA('button')].find(b => b.offsetParent && /confirm\s*&\s*send/i.test((b.innerText || '').trim()));
+            if (confirmBtn) confirmBtn.click();
+            return;
+        }
+        reply('error', null, 'Save & send button not found on /transfer/request/create.');
+        return;
+    }
+
     // Recon (expo): "To Location" select | Transfer Date | Transfer No. (auto,
     // e.g. ST-REQ35) | "Enter Barcode or Search Product" | grid #/Product/Unit/Qty
     const term = data.toLocation || data.toBranch;
@@ -5899,12 +6231,51 @@ async function _postHeaders() {
 // contactname → items {id, text:"First Last Company 98…", mobNo}. The id opens
 // /contact/<type>/<id>, whose detail table carries "Due Payment".
 async function _findContacts(q, type) {
+    // 1) v18 live React Contact datatable API (exact schema verified 30/12/2026)
+    try {
+        const { tok, hdr } = await _csrf();
+        const hdrs = { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', ...(tok ? { [hdr]: tok } : {}) };
+        for (const payload of [
+            { page: 0, length: 50, search: q },
+            { draw: 1, start: 0, length: 50, searchValue: q }
+        ]) {
+            const r2 = await fetch(`/api/react/contact/${type}/datatable`, {
+                method: 'POST', credentials: 'include', headers: hdrs, body: JSON.stringify(payload)
+            });
+            if (!r2.ok) continue;
+            const j2 = await r2.json();
+            const rows = j2.data || j2.items || (j2.response && j2.response.data) || [];
+            if (!Array.isArray(rows) || !rows.length) continue;
+            const mapped = rows.filter(x => x && (x.contactId || x.id)).map(x => {
+                const person = [x.firstName, x.lastName].filter(Boolean).join(' ').trim();
+                const comp   = String(x.companyName || '').trim();
+                const label  = comp && person && comp.toLowerCase() !== person.toLowerCase()
+                             ? `${comp} (${person})` : (comp || person || q);
+                return {
+                    id: x.contactId || x.id,
+                    text: label,
+                    mobNo: x.mobNo || x.mobile || '',
+                    outstandingAmount: x.outstandingAmount,
+                    type
+                };
+            });
+            // Client-side filter in case the server ignored search key name
+            const k = vasyNorm(q);
+            const filtered = mapped.filter(m => vasyNorm(m.text).includes(k) || vasyNorm(m.mobNo).includes(k));
+            if (filtered.length) return filtered;
+        }
+    } catch (e) {}
+    // 2) Legacy Select2 fallback
     try {
         const r = await fetch(`/contact/${type}/find/select/json`, { method: 'POST', credentials: 'include', headers: await _postHeaders(),
             body: new URLSearchParams({ contactname: q, page: 1 }).toString() });
-        const j = await r.json();
-        return (j.items || []).filter(i => i && i.id).map(i => ({ ...i, type }));
-    } catch (e) { return []; }
+        if (r.ok) {
+            const j = await r.json();
+            const hits = (j.items || []).filter(i => i && i.id).map(i => ({ ...i, type }));
+            if (hits.length) return hits;
+        }
+    } catch (e) {}
+    return [];
 }
 function _contactName(c) {
     let t = String(c.text || '').replace(/\s+/g, ' ').trim();
@@ -5940,9 +6311,128 @@ async function partyBalance(data) {
         else other = await (side === 'c' ? ps : pc);
         cands.push(...list, ...other);
     }
-    let hits = (pin || known) ? cands : exact(cands);
-    if (!hits.length) hits = cands.filter(c => vasyNorm(_contactName(c)).includes(k) || vasyNorm(c.text).includes(k));
+    let hits = data._forceUI ? [] : ((pin || known) ? cands : exact(cands));
+    if (!hits.length && !data._forceUI) hits = cands.filter(c => vasyNorm(_contactName(c)).includes(k) || vasyNorm(c.text).includes(k));
     if (!hits.length) {
+        // v18 BULLETPROOF FALLBACK: Search the live React /contact table UI directly
+        if (!/^\/contact\/?$/i.test(location.pathname)) {
+            if (!data._triedContactUI) {
+                chrome.runtime.sendMessage({
+                    action: 'inject_on_navigate',
+                    url: location.origin + '/contact',
+                    script: 'content_agent.js',
+                    message: { action: 'party_balance', data: { ...data, _triedContactUI: true } }
+                });
+                return;
+            }
+            reply('error', null, `There's no customer or supplier called "<b>${q}</b>". Check the spelling, or give me their mobile number.`);
+            return;
+        }
+        await settle(1000);
+        const searchTab = async (tabLabelRe, isCustTab) => {
+            const wantPh = isCustTab ? /customer/i : /supplier/i;
+            // Close global search modal if it was accidentally opened
+            if (pageQS('#global_search_web')?.closest('[role="dialog"],.modal')?.offsetParent) {
+                document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+                await sleep(200);
+            }
+            const getTableSearch = () => pageQS('.custom-toolbar-revamp-container input.search-input')
+                || [...pageQSA('input.search-input')].find(el =>
+                    el.offsetParent &&
+                    el.id !== 'global_search_web' &&
+                    !el.closest('.header-search-cluster,header,.m-header,[role="dialog"],.modal') &&
+                    !/jump to anywhere|run a command/i.test(el.placeholder || '')
+                );
+            // Switch to the target tab (Customers / Suppliers) and verify placeholder switched!
+            const curInp = getTableSearch();
+            if (!curInp || !wantPh.test(curInp.placeholder || '')) {
+                if (curInp && curInp.value) { setVal(curInp, ''); await sleep(150); }
+                const tabCands = [...pageQSA('div,button,span,[role="tab"]')].filter(e =>
+                    e.offsetParent && e.children.length <= 2 &&
+                    !e.closest('#global_search_web,.header-search-cluster,[role="dialog"],.m-header,header,nav') &&
+                    tabLabelRe.test((e.innerText || '').replace(/\s+/g, ' ').trim()) &&
+                    (e.innerText || '').trim().length < 25
+                );
+                const clickEl = (el) => {
+                    if (!el) return;
+                    el.scrollIntoView({ block: 'nearest' });
+                    for (const ev of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+                        el.dispatchEvent(new MouseEvent(ev, { bubbles: true, cancelable: true }));
+                    }
+                    try { el.click(); } catch (e) {}
+                };
+                // Try innermost match, then its parent (React onClick often lives on the tab wrapper)
+                let switched = false;
+                for (let i = tabCands.length - 1; i >= 0 && !switched; i--) {
+                    const el = tabCands[i];
+                    clickEl(el);
+                    for (let w = 0; w < 6; w++) {
+                        await sleep(200);
+                        const chk = getTableSearch();
+                        if (chk && wantPh.test(chk.placeholder || '')) { switched = true; break; }
+                    }
+                    if (!switched && el.parentElement) {
+                        clickEl(el.parentElement);
+                        for (let w = 0; w < 5; w++) {
+                            await sleep(200);
+                            const chk = getTableSearch();
+                            if (chk && wantPh.test(chk.placeholder || '')) { switched = true; break; }
+                        }
+                    }
+                }
+                if (!switched) return null;   // never re-search the wrong tab!
+            }
+            const sInp = getTableSearch();
+            if (!sInp) return null;
+            setVal(sInp, q);
+            await settle(1600);
+            // Poll up to 9s until the matching row appears AND its Outstanding/Payable cell has digits
+            // (POST /api/react/contact/{type}/financials populates the amount column asynchronously!)
+            let hit = null, rawAmt = '', iName = -1, iAmt = -1;
+            const cell = (r, i) => (r && i >= 0 && r.cells[i] ? (r.cells[i].innerText || r.cells[i].textContent || '').replace(/\s+/g, ' ').trim() : '');
+            for (let poll = 0; poll < 30; poll++) {
+                const rows = _listRows();
+                const table = rows[0] && rows[0].closest('table');
+                if (table) {
+                    const heads = [...(table.tHead ? table.tHead.rows[0].cells : [])].map(c => (c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim());
+                    iName = heads.findIndex(x => /customer|supplier|name/i.test(x));
+                    iAmt  = heads.findIndex(x => /outstanding|payable|due|balance/i.test(x));
+                    if (iName >= 0 && iAmt >= 0) {
+                        hit = rows.find(r => vasyNorm(cell(r, iName)).includes(k) || vasyNorm(r.innerText).includes(k));
+                        if (hit) {
+                            rawAmt = cell(hit, iAmt);
+                            if (/\d/.test(rawAmt)) break;
+                        }
+                    }
+                }
+                await sleep(300);
+            }
+            if (!hit || iName < 0 || iAmt < 0) return null;
+            const dispName = cell(hit, iName).split('\n')[0].replace(/^[A-Z0-9]{1,2}\s+(?=[A-Z])/, '').trim();
+            // Never report "₹0 / settled" when VasyERP's async financials cell is still "—" (unloaded)!
+            if (!/\d/.test(rawAmt)) {
+                return { name: dispName || q, due: null, isCust: isCustTab, rawAmt };
+            }
+            const num = parseFloat(rawAmt.replace(/[^\d.\-]/g, ''));
+            return { name: dispName || q, due: isFinite(num) ? num : null, isCust: isCustTab, rawAmt };
+        };
+        const found = await searchTab(/^customers\b/i, true) || await searchTab(/^suppliers\b/i, false);
+        if (found) {
+            if (found.due == null) {
+                reply('info', found.isCust ? 'Customer balance' : 'Supplier balance',
+                    `Found <b>${found.name}</b>, but VasyERP is still loading the balance column on screen — ask again in a couple of seconds.`);
+                return;
+            }
+            const amt = _rupees(Math.abs(found.due));
+            const line = found.due === 0 ? `<b>${found.name}</b> has nothing due — the account is settled.`
+                       : found.isCust ? `<b>${found.name}</b> owes you <b>${amt}</b>.`
+                       : `You owe <b>${found.name}</b> <b>${amt}</b>.`;
+            const next = found.due > 0
+                ? (found.isCust ? `<br><small>To record it: <i>"collect ${Math.round(found.due)} from ${found.name} cash"</i></small>`
+                                : `<br><small>To pay it: <i>"pay ${Math.round(found.due)} to ${found.name} cash"</i></small>`) : '';
+            reply('info', found.isCust ? 'Customer balance' : 'Supplier balance', line + next);
+            return;
+        }
         reply('error', null, `There's no customer or supplier called "<b>${q}</b>". Check the spelling, or give me their mobile number.`);
         return;
     }
@@ -5956,6 +6446,19 @@ async function partyBalance(data) {
     const url = `${location.origin}/contact/${h.type}/${h.id}`;
     let due = null, pending = [];
     try {
+        // v18: Contact detail pages are now React SPAs — read JSON summary API directly!
+        const sumRes = await fetch(`${location.origin}/api/react/contact/${h.id}/transactions/summary`, { credentials: 'include' });
+        if (sumRes.ok) {
+            const sumJson = await sumRes.json();
+            if (sumJson && Array.isArray(sumJson.data)) {
+                const amtOf = (t) => Number((sumJson.data.find(b => b.type === t) || {}).amount || 0);
+                due = isCust
+                    ? (amtOf('invoice') - amtOf('receipt') - amtOf('creditnote'))
+                    : (amtOf('bill') + amtOf('expense') - amtOf('payment') - amtOf('debitnote'));
+            }
+        }
+    } catch (e) {}
+    if (due == null) try {
         const doc = new DOMParser().parseFromString(await (await fetch(url, { credentials: 'include' })).text(), 'text/html');
         const lab = [...doc.querySelectorAll('td,th')].find(c => /^\s*due\s+payment\s*$/i.test(c.textContent));
         const val = lab && lab.nextElementSibling ? lab.nextElementSibling.textContent : '';
@@ -5975,6 +6478,20 @@ async function partyBalance(data) {
     } catch (e) {}
     if (due == null) {
         if (known) { lookupCacheForget(q); return partyBalance({ ...data, _fresh: true }); }   // stale — search afresh
+        // v18.2: Restricted roles (e.g. Cashier) get 403 on /transactions/summary & empty React HTML on /contact/<id> —
+        // fall back to reading the live /contact table UI directly!
+        if (!data._triedContactUI) {
+            if (!/^\/contact\/?$/i.test(location.pathname)) {
+                chrome.runtime.sendMessage({
+                    action: 'inject_on_navigate',
+                    url: location.origin + '/contact',
+                    script: 'content_agent.js',
+                    message: { action: 'party_balance', data: { partyName: q, _triedContactUI: true, _forceUI: true } }
+                });
+                return;
+            }
+            return partyBalance({ partyName: q, _triedContactUI: true, _forceUI: true });
+        }
         reply('info', name, `I found <b>${name}</b> but couldn't read their balance. <a href="${url}" target="_blank">Open the contact</a> to see it.`);
         return;
     }
@@ -6003,7 +6520,7 @@ async function stockQuery(data) {
     if (!table) { reply('error', null, `No product matches "<b>${q}</b>".`); return; }
     const heads = [...(table.tHead ? table.tHead.rows[0].cells : [])].map(c => (c.innerText || '').replace(/\s+/g, ' ').trim());
     const col = re => heads.findIndex(x => re.test(x));
-    const iName = col(/^(product\s*)?name$/i), iQty = col(/^(qty|stock|quantity|available)/i),
+    const iName = col(/^(product(\s*name)?|name)\b/i), iQty = col(/^(on\s*hand|qty|stock|quantity|available)/i),
           iCode = col(/item\s*code/i), iMrp = col(/^mrp$/i), iSp = col(/selling/i);
     if (iName < 0 || iQty < 0) { reply('info', null, `I opened the product list for "<b>${q}</b>" but couldn't find its Qty column — check the list on screen.`); return; }
     const cell = (r, i) => (i >= 0 && r.cells[i] ? r.cells[i].innerText.replace(/\s+/g, ' ').trim() : '');
@@ -6013,12 +6530,16 @@ async function stockQuery(data) {
     if (!hit.length) { reply('error', null, `No product called "<b>${q}</b>". Check the spelling, or give me its item code.`); return; }
     const lines = hit.slice(0, 6).map(r => {
         const qty = parseFloat(cell(r, iQty).replace(/[^\d.\-]/g, ''));
-        // some products here carry the literal name "null" — show the code instead
-        const rawNm = cell(r, iName), code = cell(r, iCode);
+        // some products here carry the literal name "null" — show the code instead;
+        // on React /item, strip the 2-letter avatar initials (e.g. "NX NovaPhone..." → "NovaPhone...")
+        let rawNm = cell(r, iName).replace(/^[A-Z0-9]{1,2}\s+(?=[A-Z])/, '').trim();
+        const code = cell(r, iCode);
         const nm = rawNm && !/^(null|undefined|-)$/i.test(rawNm) ? rawNm : '';
         const tag = !isFinite(qty) ? cell(r, iQty) : qty <= 0 ? `<b style="color:#b3202a">${qty}</b> — out of stock` : `<b>${qty}</b> in stock`;
+        const spRaw = iSp >= 0 ? cell(r, iSp).trim() : '';
+        const spTxt = spRaw ? (/^₹/.test(spRaw) ? spRaw : '₹' + (parseFloat(spRaw) || spRaw)) : '';
         return `${nm || code || '(no name)'}${nm && code ? ` <small>(${code})</small>` : ''}: ${tag}` +
-               (iSp >= 0 && cell(r, iSp) ? ` <small>· sells at ₹${parseFloat(cell(r, iSp)) || cell(r, iSp)}</small>` : '');
+               (spTxt ? ` <small>· sells at ${spTxt}</small>` : '');
     });
     reply('info', hit.length === 1 ? 'Stock' : `Stock — ${hit.length} products match`,
         lines.join('<br>') + (hit.length > 6 ? `<br><small>+${hit.length - 6} more on the list</small>` : ''));
@@ -6602,6 +7123,19 @@ async function fillReport(data) {
     }
     const reportNotes = [];
 
+    // v18: Customer/Supplier Outstanding collapses filters under a#filterButton
+    const filtToggle = document.getElementById('filterButton');
+    if (filtToggle && !pageQS('#m_daterangepicker_1')?.offsetParent && (data.fromDate || data.toDate)) {
+        filtToggle.click();
+        await sleep(400);
+    }
+    // Combined daterangepicker input (DD/MM/YYYY - DD/MM/YYYY)
+    const rangeInp = document.getElementById('m_daterangepicker_1') || pageQS('input.todaybtn-datepicker');
+    if (rangeInp && rangeInp.offsetParent && data.fromDate && data.toDate && !document.getElementById('toDate')?.offsetParent) {
+        setVal(rangeInp, `${data.fromDate} - ${data.toDate}`);
+        window.jQuery?.(rangeInp).trigger('apply.daterangepicker').trigger('change');
+    }
+
     // Account selector (General Ledger, Cash Book)
     if (data.account || data.accountName) {
         const a = await fillSelect2('accountCustomVo', data.account || data.accountName);
@@ -6832,7 +7366,7 @@ async function toggleSetting(data) {
                 message: { action: 'toggle_setting', data: { ...data, pages } } });
             return;
         }
-        reply('error', null, `Setting "<b>${name}</b>" not found on any settings page I know (POS / Items / Purchase / Sales / General). It may live in a sub-section — open Settings and tell me the exact switch name.`);
+        reply('error', null, `Setting "<b>${name}</b>" not found on any settings page I know (POS / Items / Transfer / Purchase / Sales / General). It may live in a sub-section — open Settings and tell me the exact switch name.`);
         return;
     }
     if (scored[1] && best.sc - scored[1].sc < 0.08 && best.sc < 0.97) {

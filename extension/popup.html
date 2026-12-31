@@ -3,7 +3,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>VasyERP AI Agent</title>
+  <title>Vasy AI Agent</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; }
     body { width: 300px; background: #f0f2f5; color: #1a1a2e; }
@@ -93,7 +93,17 @@
   <div class="body">
     <div class="status-card">
       <div class="status-dot"></div>
-      <div class="status-text"><b>Ready</b> — everything runs inside your browser. No API key, no cloud service: open VasyERP and use the chat bubble.</div>
+      <div class="status-text"><b>Ready</b> — everything runs inside your browser. No API key, no cloud service: open Vasy and use the chat bubble.</div>
+    </div>
+
+    <div class="ai-card" id="roleCard">
+      <h3>Your Vasy Role Profile</h3>
+      <div style="font-size:12.5px;font-weight:700;color:#1a1a2e" id="roleLabel">Detecting your workspace…</div>
+      <div style="font-size:11px;color:#666;line-height:1.4" id="roleSub">Open Vasy once so your AI Agent can tailor shortcuts to your permissions.</div>
+      <div style="display:flex;gap:6px;margin-top:2px">
+        <button class="ai-btn" id="resetSetupBtn" style="background:#1a1a2e;font-size:11px;padding:7px">🔄 Re-run Setup</button>
+        <button class="ai-btn" id="watchTourBtn" style="background:linear-gradient(135deg,#E23B4E,#6B4CF6);font-size:11px;padding:7px">▶ Video Tour</button>
+      </div>
     </div>
 
     <div class="ai-card">
@@ -107,7 +117,7 @@
     <button id="openConsoleBtn" style="display:block;width:100%;padding:11px;border-radius:10px;border:none;background:#6B4CF6;color:#fff;font-size:13px;font-weight:700;cursor:pointer;margin-bottom:10px">Open chat console (Alt+Shift+V)</button>
 
     <div class="info-card">
-      <b>How to use:</b> Open VasyERP — the chat bubble appears in the corner; drag it anywhere. Or open the <b>chat console</b> to type in its own window while the ERP works alongside. Type or speak in 13 languages.
+      <b>How to use:</b> Open Vasy — the chat bubble appears in the corner; drag it anywhere. Or open the <b>chat console</b> to type in its own window while Vasy works alongside. Type or speak in 13 languages.
     </div>
 
     <a href="landing.html" target="_blank" style="display:block;text-align:center;padding:10px;border-radius:10px;border:1.5px solid #6B4CF6;color:#6B4CF6;font-size:12px;font-weight:700;text-decoration:none">📖 About, Guide &amp; FAQ</a>

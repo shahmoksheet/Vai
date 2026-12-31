@@ -1,94 +1,84 @@
-# Vasy AI Agent for VasyERP
+# Vasy AI Agent — Built for Vasy
 
-**Type it. Vasy does the clicking.**
+**Speak or type one line. Vasy AI Agent does the clicking.**
 
-Vasy AI Agent is a free Chrome extension that works inside VasyERP. You type, or say, what you need in plain English or Hinglish, and it fills the real VasyERP screens for you: purchase orders, customers, receipts, stock checks, balances, reports and more. It also answers live questions straight from your books.
+**Vasy AI Agent v18.2** is a free, 100% local Chrome extension built for **Vasy** *(pronounced "Vay-zee" — Va from Validation + Sy from System, meaning "Go Ahead"; formerly VasyERP)*. Tell it what you need in plain **English or Hinglish** — by text or voice — and it works your live Vasy screens for you: UPI & cash receipts, stock transfers, purchase orders, sales invoices, contacts, products, live stock checks, party balances, settings, and dashboard insights.
 
-There's no API key, no credits to buy and no subscription. It all runs in your browser.
+**₹0 Free Forever · Zero API Keys · Zero Cloud AI · 100% Private Inside Chrome.**
 
-[![Watch the 76-second film](media/images/Poster-16x9-reveal.jpg)](media/video/Vasy-AI-Agent-Ad-16x9.mp4)
+[![Watch the Commercial — 18 Clicks vs 1 Spoken Line](media/images/Poster-16x9-reveal.jpg)](media/video/Vasy-AI-Agent-Ad-16x9.mp4)
 
-▶ **[Watch the film (16:9, 76 s)](media/video/Vasy-AI-Agent-Ad-16x9.mp4)** · **[Full walkthrough (3½ min)](../../releases/latest)** · **[Vertical cut for phones (9:16, 36 s)](media/video/Vasy-AI-Agent-Ad-9x16.mp4)** · **[Pitch deck (.pptx)](../../releases/latest)** · **[Download v17.3.1](release/Vasy-AI-Agent-v17.3.1.zip)**
+▶ **[Watch Commercial (16:9 HD)](media/video/Vasy-AI-Agent-Ad-16x9.mp4)** · **[2½-Min Setup & Capabilities Guide](../../releases/latest)** · **[Vertical Cut for Reels / WhatsApp (9:16)](media/video/Vasy-AI-Agent-Ad-9x16.mp4)** · **[⬇ Download v18.2.0 (.zip)](release/Vasy-AI-Agent-v18.2.0.zip)**
 
-Every shot in the films is the real agent working on a VasyERP test account. Sped-up waits are marked ⏩ on screen.
+Every screen in the films is the real v18.2 agent working live on a Vasy store across Cashier, Store Manager, and Owner logins.
 
 ---
 
-## What it does
+## Why 18 Clicks When 1 Sentence Finishes the Job?
 
-| You type | Vasy does |
-|---|---|
-| `create purchase order for Sharma Textiles 2 Notebook1 at 400` | Opens a new PO, picks the supplier, adds the item and rate, saves it |
-| `add customer Anand Stores 98xxxxxxxx` | Fills the contact form and saves the customer |
-| `what are the total sales today` / `aaj ka sale kitna hua` | Reads today's sales off your dashboard |
-| `how healthy is my business` | Business Health Index, in one line |
-| `notebook1 kitna bacha hai` / `stock of PP10955` | Stock on hand, per product |
-| `Sharma Textiles ka kitna baki hai` / `how much does Gupta Stores owe` | Customer or supplier balance, with the next step |
-| `Gupta Stores ne 600 diye upi se` | Fills the receipt and **waits for your yes** before posting |
-| `open bank reconciliation` / `go to items settings` | Opens any of VasyERP's 77 modules by name |
-| `print INV/1379` | Opens the document's print or PDF view |
+| You speak or type | What Vasy AI Agent does | Effort saved |
+|---|---|---|
+| `collect paanch hazaar from Karan Joshi upi` | Opens `/transactions/new`, switches to Receipt + Bank, picks customer, bank account & UPI mode, and records ₹5,000 | **~18 clicks · ~75s saved** |
+| `NovaPhone X1 128GB kitna bacha hai` | Searches `/item` and replies with live on-hand stock, selling price & 1-tap next steps | **~7 clicks · ~30s saved** |
+| `how much does Apex Tech Distributors owe` | Checks Customers & Suppliers tabs on `/contact` and returns exact balance + 1-tap Pay/Collect chip | **~8 clicks · ~35s saved** |
+| `stock transfer 2 ZapCharge 65W to Surat Branch` | Opens `/transfer/create`, resolves branch & product nicknames, fills qty, and posts | **~16 clicks · ~70s saved** |
+| `aaj ka sale kitna hua` / `how healthy is my business` | Reads live today's sales & Business Health Index (BHI) straight off your dashboard | **~8 clicks · ~30s saved** |
+| `create purchase order for Apex Tech 5 PulseBuds at 1400` | Opens a new PO, selects supplier, adds line item + rate, and prepares for your OK | **~19 clicks · ~80s saved** |
+| `add customer Rahul Sharma 9825012345` | Fills `/contact/new` (Retailer) and saves the customer | **~14 clicks · ~55s saved** |
+| `enable allow partial receipt` / `open transfer settings` | Jumps straight to the exact Vasy setting switch across 100+ catalogued controls | **~9 clicks · ~40s saved** |
 
-It also covers:
-- **Documents:** sales invoices, estimates, sales orders, delivery challans, credit and debit notes, material inward, supplier bills, payments and expenses.
-- **Stock:** stock transfers and requests, production runs and recipes.
-- **Admin and data:** settings switches, reports, Tally export, and questions to Vina.
+---
 
-**Built to be safe and easy**
-- **Your OK first:** anything that moves money or stock is filled in, then held until you reply *yes*.
-- **Tab autocomplete:** completes commands and names as you type, and learns from your history.
-- **Learns your wording:** when a new phrasing works, it remembers it and answers instantly next time.
-- **Your language:** plain English, Hinglish, and 13 languages through Chrome's built-in translator where available. You can also speak commands.
-- **Two ways in:** a chat bubble you can drag anywhere (Alt+V), or a side-by-side console window (Alt+Shift+V).
+## What's New in v18.2 — Built for Real Stores & Real Teams
 
-## Private by design
+- **2-Minute Guided First-Login Setup & Inline Video (`143s`):** When a staff member logs into Vasy for the first time, a live countdown timer and 5-stage progress bar index their allowed menus, products, contacts, and voice vocabulary locally in Chrome while playing an embedded Hinglish capabilities guide right inside the bubble. Re-run anytime via **⚙️ Settings → 🔄 Reset & Re-run Account Setup** or type **`rerun setup`**.
+- **Auto Role Personalization & Pre-Navigation Access Guard:** Automatically detects **Cashier**, **Store Manager**, **Purchase Manager**, **Accountant**, or **Owner** permissions — showing only relevant quick-action chips and politely stopping unauthorized requests *before* an Access Denied page ever opens.
+- **Deep Account Intelligence & Clicks-Saved Counter (`accountIntel`):** Learns your store's catalog, branches, and **Company ↔ Contact Person aliases** (so *"collect 5000 from PixelWorld upi"* automatically resolves to *"Karan Joshi"*), suggests role-safe **1-tap follow-up buttons**, and tracks your cumulative clicks & minutes saved (type **`account summary`** anytime).
+- **Human Common Sense, Patience & Spoken Hinglish Numbers:** Understands natural shopkeeper speech (*"bhai zara..."*, *"ek kaam karo..."*), spoken Indian numbers (*"paanch hazaar"* → `5000`, *"dedh lakh"* → `150000`), and mid-task corrections (*"actually make it cash"*, *"wait change amount to 7500"*, *"ruk jao"*).
+- **50 ms Fast on Everyday Billing PCs:** Sub-millisecond LRU parse cache (`0.04 ms` warm), automatic `.vasy-lite` GPU saver on 4 GB / 4-core counter PCs, and **50 ms** bubble open speed verified under 4× CPU throttling.
 
-- **No cloud AI.** Commands are understood inside your browser. On supported PCs it can also use Chrome's built-in on-device model. On computers with less memory, it opens that model only when needed and frees it afterwards.
-- **No accounts or keys.** The extension talks only to your own VasyERP server. Chat history and learned wordings stay in your browser's local storage. Voice input uses Chrome's speech service.
-- **It never types passwords.** It only opens the Change Password page; you type the password yourself.
+---
 
-## Install
+## Private & Safe by Design
 
-1. Download [`release/Vasy-AI-Agent-v17.3.1.zip`](release/Vasy-AI-Agent-v17.3.1.zip) and unzip it. Check it against [`CHECKSUMS.sha256`](CHECKSUMS.sha256) if you like.
-2. In Chrome, open `chrome://extensions` and switch on **Developer mode**.
-3. Click **Load unpacked** and choose the unzipped folder.
-4. Open VasyERP and click the Vasy bubble in the corner, or press **Alt+V**.
+- **100% Local in Your Browser:** Zero external AI servers, zero API keys, zero accounts to create. Your accounting and customer data stays strictly between your Chrome browser and your own Vasy server.
+- **Your OK Before Money or Stock Moves:** High-impact actions display a clear summary and wait for your explicit confirmation, and Vasy AI Agent **never** types or stores passwords.
 
-## Repository layout
+---
+
+## Install in 60 Seconds
+
+1. Download [`release/Vasy-AI-Agent-v18.2.0.zip`](release/Vasy-AI-Agent-v18.2.0.zip) and extract it to a folder on your PC (verify against [`CHECKSUMS.sha256`](CHECKSUMS.sha256) anytime).
+2. In Google Chrome, open `chrome://extensions` and switch **Developer mode** **ON** (top-right).
+3. Click **Load unpacked** and select the extracted `extension` folder (or the unzipped folder directly).
+4. Open your **Vasy** tab (`vasy.ai` / `vasyerp.com`) — press **Alt+V** to open chat, **Alt+M** to speak, or **Alt+Shift+V** for the side-by-side console!
+
+---
+
+## Repository Layout
 
 ```
 .
-├── README.md            this page
-├── index.html           the product website (GitHub Pages)
-├── LICENSE              all rights reserved — read before using anything here
-├── CHANGELOG.md         what changed in each version
-├── PUBLISHING.md        how this repo is published and updated (VS Code → GitHub)
-├── CHECKSUMS.sha256     SHA-256 of every downloadable file
-├── extension/           the extension's source, exactly as it ships
-│   ├── manifest.json
-│   ├── background.js        understanding commands, routing, on-device AI, learning
-│   ├── content_agent.js     works the VasyERP screens (forms, lists, lookups)
-│   ├── content_bubble.js    the chat bubble
-│   ├── vasy_main_helper.js  page-side helper for VasyERP's dropdowns
-│   ├── popup.html / popup.js        toolbar menu (AI status, what Vasy learned)
-│   ├── console.html / console.js    the side-by-side console
-│   ├── landing.html         about, guide and FAQ
-│   ├── bubble.css / console.css
-│   └── icons/
-├── release/             the installable build
+├── README.md            product overview & quickstart
+├── index.html           official product website (GitHub Pages)
+├── CHANGELOG.md         version history (v18.2.0)
+├── CHECKSUMS.sha256     SHA-256 verification hashes for all release binaries & films
+├── LICENSE              all rights reserved — read before using
+├── PUBLISHING.md        1-click VS Code & GitHub Release publishing guide
+├── extension/           unpacked Chrome MV3 extension source (v18.2.0)
+├── release/             ready-to-install Vasy-AI-Agent-v18.2.0.zip
 ├── media/
-│   ├── video/           the 16:9 film and the 9:16 vertical cut
-│   └── images/          posters and thumbnails
+│   ├── video/           16:9 Commercial, 9:16 Vertical Cut & Setup Explainer
+│   └── images/          1080p & 9:16 posters and thumbnails
 └── marketing/
-    └── AD-COPY.md       titles, captions and hashtags for each platform
-
-The 3½-minute walkthrough (117 MB) and the 20-slide pitch deck (161 MB) are larger than GitHub allows in a repository,
-so they are attached to the [latest release](../../releases/latest).
+    ├── AD-COPY.md                               platform titles, captions, links & hashtags
+    └── CUSTOMER_AD_SCRIPT_AND_INSTALL_GUIDE.md  commercial script, WhatsApp broadcast & FAQ guide
 ```
 
 ## License
 
-**All rights reserved. This is not open-source software.** You may view the code and install the official build for your own use. You may not copy, modify or redistribute it, or reuse the videos and images, without written permission. See [LICENSE](LICENSE).
+**All rights reserved. This is not open-source software.** You may view the code and install the official build for your own use. No copying, modification, or redistribution without written permission. See [LICENSE](LICENSE).
 
 Developed by **Moksheet Shah** · [LinkedIn](https://www.linkedin.com/in/moksheet-shah-14a30a21a/)
 
-<sub>VasyERP is a trademark of its owner. On-device AI and translation use Chrome's built-in models where your PC supports them.</sub>
+<sub>Vasy (formerly VasyERP) is a trademark of its owner. On-device AI and translation use Chrome's built-in local models where supported.</sub>

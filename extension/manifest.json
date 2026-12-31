@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Vasy AI Agent",
-  "version": "17.3.1",
-  "description": "Vasy AI copilot for VasyERP — run purchase, sales, stock, money and reports by chat or voice in 13 languages, from a movable chat bubble or a side-by-side console. No API key needed.",
+  "version": "18.2.0",
+  "description": "AI copilot for Vasy (formerly VasyERP) — run purchase, sales, stock, money and reports by chat or voice in 13 languages, with role-smart setup and zero API keys.",
   "author": "Moksheet Shah",
   "icons": {
     "16": "icons/icon16.png",
@@ -22,7 +22,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "VasyERP AI Agent Settings",
+    "default_title": "Vasy AI Agent Settings",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
@@ -39,6 +39,7 @@
         "*://*.vasy.ai/*"
       ],
       "js": [
+        "vasy_profile.js",
         "content_bubble.js"
       ],
       "css": [
@@ -57,7 +58,10 @@
     {
       "resources": [
         "content_agent.js",
+        "vasy_profile.js",
         "landing.html",
+        "onboarding.html",
+        "media/*",
         "icons/*.png"
       ],
       "matches": [

@@ -1,44 +1,18 @@
 # Changelog
 
-## v17.3.1 — 29 Oct 2026
-- Dashboard amounts now show two decimals: ₹2,74,672.00, not ₹2,74,672.00000.
-- New: a 3½-minute walkthrough film and a 20-slide pitch deck, attached to the v17.3.1 GitHub Release (too large for the repository).
-
-## v17.3.0 — 28 Oct 2026
-**Faster and steadier on everyday office PCs**
-- **No more random "stuck" replies on 8 GB laptops.** Chrome's on-device model needs about 3.5 GB. Vasy now keeps it loaded only on computers with room to spare. Elsewhere it opens the model when a new wording needs it, and frees it soon after.
-- **Balance lookups are much faster.** "How much does X owe" went from up to 52 s to about 6 s, and a repeat question is quicker still.
-- **More everyday wordings, no AI needed:**
-  - "any notebook1 sitting in the godown", "notebook1 kitna bacha hai"
-  - "Sharma Textiles ka kitna baki hai", "Gupta Stores se kitna lena hai", "what is X pending"
-  - "X settled his khata with me 900 upi", "X ne 900 diye upi se"
-- **Busy-computer safety net.** Vasy keeps its background process alive while a page loads, retries understanding a command once instead of failing, and tells you honestly when the computer is busy.
-- **Readable page names.** "POS settings is open" instead of "/setting/pos is open".
-- **Built-in flight log** of the last 150 steps, to diagnose any stall.
-
-## v17.2.0 — 23 Oct 2026
-- **"See what Vasy learned"** in the toolbar menu, with × to forget a single wording.
-- The chat console keeps Chrome's model ready while it's open; Chrome warms it after start-up.
-- Forgetting what was learned can no longer be undone by a background restart.
-
-## v17.1.0 — 23 Oct 2026
-- **Tab autocomplete** in the chat box: commands, then names from your own history.
-- **Chrome's on-device AI** for wordings the rules don't know. It reads the sentence, shows how it understood it, and asks before anything that writes.
-- **Self-learning:** wordings that worked are remembered and answered instantly.
-- A live progress line, with a Stop button after 20 s.
-
-## v17.0.0 — 22 Oct 2026
-- **No cloud AI, no API key.** Everything is understood inside the browser.
-- Open any of the 77 VasyERP modules by name.
-- Production runs and recipes; the Business Health Index.
-- Adapted to VasyERP 9.14.0.
-
-## v16.x — October 2026
-- POS scan and taps, return documents, edit and delete with confirmation.
-- Party balances, stock lookups, and opening or printing a document by its number.
-- Several items in one sentence; Hinglish sentence shapes.
-
-## v15.0 — September 2026
-- Typo and synonym tolerance ("creat purchse ordr" works).
-- 13 languages through Chrome's built-in translator.
-- Type-ahead suggestions.
+## v18.2.0 — 31 Dec 2026
+**Role-smart onboarding, instant voice numbers, and full VasyERP React v2 support**
+- **2-Minute Guided First-Login Setup & Inline Hinglish Video (`143s`):** On first login, Vasy displays a live countdown timer and 5-stage progress bar explaining what is being indexed locally while playing the embedded Hinglish Setup & Capabilities video right inside the bubble — plus a **🔄 Reset & Re-run Account Setup** button in Settings, Popup, and chat (`"rerun setup"`).
+- **Knows your role on first login:** Vasy automatically scans the modules enabled on your VasyERP login (Cashier, Store Manager, Purchase Manager, Accountant or Owner) — tailoring quick-action chips, suggestions and examples to your exact permissions.
+- **Deep Account Intelligence & Habit Loop (`accountIntel`):** Passively indexes your store's products, contacts (with Company ↔ Contact Person alias matching, e.g. `"PixelWorld"` → `"Karan Joshi"`), branches/franchises, and dashboard KPIs locally in Chrome; offers role-safe **1-tap next-step buttons** after tasks; tracks **manual clicks & minutes saved** (`"account summary"`); and personalizes input hints with your real catalog.
+- **Human Common Sense & Mid-Task Patience:** Understands natural Indian conversational phrasing (*"bhai zara..."*, *"ek kaam karo..."*), mid-task corrections (*"actually make it cash"*, *"wait change amount to 7500"*, *"ruk jao"*), and trust/FAQ questions (*"is it free"*, *"is my data safe"*).
+- **Stops before Access Denied:** Asking for a screen or report outside your role’s permissions answers immediately with what is available on your login instead of opening an Access Denied page.
+- **On-demand role tips:** Ask *"give me tips for my role"* (or tap **💡 Role Tips**) anytime for tailored workflows — never pops up uninvited.
+- **Smarter voice & spoken Indian numbers:** Scores multiple speech recognition alternatives against your store’s own product and contact names, biases recognition toward your catalog, and understands spoken amounts like *"collect paanch hazaar from Karan Joshi upi"* (`5000`) or *"das hazaar"* (`10000`).
+- **Built for everyday office PCs:** Fast LRU command cache (`0.02 ms` warm, `3.0 ms` cold), automatic `.vasy-lite` GPU/animation saver on ≤4-core / ≤4 GB machines, and `66 ms` bubble open measured under 4× CPU throttling.
+- **Updated end-to-end for VasyERP’s new React screens:**
+  - **Products & Inventory (`/item`, `/item/new`):** Full form + Quick Product modal, exact GST slab matching, live `ON HAND` stock checks.
+  - **Contacts (`/contact`, `/contact/new`):** Customer (`Retailer`/`Wholesaler`), Supplier and Transport modes, plus live balance lookups across both Customers and Suppliers tabs.
+  - **Transfers & Requests (`/transfer/create`, `/transfer/request/create`):** 1-line stock transfers and transfer requests without accidental `Esc` cancellation or sticky-footer dropdown occlusion.
+  - **Unified Transactions (`/transactions/new`):** Customer receipts and supplier payments across Cash and Bank/UPI with automatic Bank Account selection.
+  - **Settings & Reports:** Added `/setting/transfer`, `/setting/barcodes`, `/changelog`, collapsed `#filterButton` expansion, and combined `daterangepicker` handling.

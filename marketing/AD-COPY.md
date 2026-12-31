@@ -1,52 +1,38 @@
-# Vasy AI Agent — ad copy
+# Vasy AI Agent v18.2 — Built for Vasy (“Go Ahead”) · Ad Copy & Hosted Links
 
-Films (in `../media/video`):
-- `Vasy-AI-Agent-Ad-16x9.mp4` — hero film (~76 s) for YouTube, website, TV-style placements
-- `Vasy-AI-Agent-Ad-9x16.mp4` — vertical cut (~36 s) for Instagram Reels, YouTube Shorts, WhatsApp Status
+## Director's Cut Films (`D:\vasy\v18\media\video\`) & Permanent Hosted Links (Zero Login)
+- **`Vasy-AI-Agent-v18.2-Hinglish-Compare-Ad-16x9.mp4`** (`109.1 s`, `1920×1080` Full HD) — Animated Kirana Counter + 50/50 Split Spotlight Commercial: https://files.catbox.moe/s8p2cg.mp4
+- **`Vasy-AI-Agent-v18.2-Setup-Explainer.mp4`** (`138.1 s`, `1920×1080` Full HD) — Embedded First-Run Setup & Capabilities Explainer: https://files.catbox.moe/zugozy.mp4 (Inline VP9/Opus WebM: https://files.catbox.moe/erqh6l.webm)
+- **`Vasy-AI-Agent-v18.2-Hinglish-Compare-Ad-9x16.mp4`** (`33.9 s`, `1080×1920` Full HD) — Vertical Cut (Reels / Shorts / WhatsApp Status): https://files.catbox.moe/qelrpm.mp4
 
-Every shot is the real agent working on a VasyERP test account. Sped-up waits carry an on-screen "⏩ N× faster here" badge.
+Every shot is the real v18.2 extension running live on a VasyERP account across Cashier, Store Manager and Owner logins. Sped-up waits carry an on-screen `⏩ 2× faster here` badge.
 
 ## One-liners
-- **Type it. Vasy does the clicking.**
+- **Type it. Vasy does the clicking — and adapts to your role on first login.**
 - Stop clicking. Start telling.
-- One sentence. A saved purchase order.
-- "Kitna baaki hai?" — one question, one answer.
+- Spoken Hinglish to a saved UPI receipt in 9 seconds.
+- Cashier, Store Manager or Owner — Vasy tailors itself automatically.
 
-## YouTube (hero film)
-**Title:** Vasy AI Agent for VasyERP — type it, and it does the clicking (free)
+## YouTube / LinkedIn (Commercial & Walkthrough)
+**Title:** Vasy AI Agent v18.2 — Built for Vasy (“Go Ahead”) · 18 Clicks vs. 1 Spoken Line (Free, Local AI)
 
 **Description:**
-Same entries, every single day? Vasy AI Agent is a free Chrome extension that works inside VasyERP. Type what you need in plain English or Hinglish, and it fills the forms for you: purchase orders, customers, receipts, stock checks and party balances. It also answers live questions from your dashboard.
+Rush at the counter? Vasy AI Agent v18.2 is a free, 100% local Chrome extension built for **Vasy** *(pronounced "Vay-zee" — formerly VasyERP)*. Speak or type in plain English or Hinglish, and it works your live Vasy screens for you: UPI & cash receipts, stock transfers, purchase orders, products, contacts, live stock checks, party balances, settings and dashboard insights.
 
-- Free: no API key, no credits to buy, no subscription
-- The AI runs inside your browser
-- Money and stock moves wait for your OK before anything posts
-- Tab autocomplete that learns how you type
-- Works on every VasyERP page, all 77 modules
+**New in v18.2:**
+- **Auto Role Personalization:** On first login, Vasy reads which modules your role uses (Cashier, Store Manager, Purchase, Accounts or Owner), plays a quick walkthrough tour, tailors your shortcuts, and stops politely before any Access Denied screen.
+- **Smarter Voice & Hinglish Numbers:** Say *"collect paanch hazaar from Karan Joshi upi"* or *"NovaPhone X1 kitna bacha hai"* — understood right in your browser.
+- **Fast on Everyday Office PCs:** Opens in ~66 ms even on 4× CPU-throttled machines, with zero cloud AI, zero API keys and zero subscription.
 
-On-device AI and translation use Chrome's built-in models where your PC supports them.
-
-## Instagram / Reels / Shorts (vertical cut)
+## Instagram Reels / YouTube Shorts (9:16 Vertical Cut)
 Same entries. Every. Single. Day. 😩
-What if you could just *say it?*
+Now Vasy **learns your role on first login** — Cashier, Manager or Owner ✨
 
-"create purchase order for Sharma Textiles 2 Notebook1 at 400" → saved ✅
-"Sharma Textiles ka kitna baki hai" → answered ✅
+"NovaPhone X1 kitna bacha hai" → live stock answered ✅
+"collect paanch hazaar from Karan Joshi upi" → saved in 9s ✅
+"stock transfer 1 ZapCharge to Surat Branch" → posted ✅
 
-Vasy AI Agent for VasyERP: free, local AI, no API key, no subscription.
-👉 Add it to Chrome
+Free · Local AI in Chrome · No API key · No subscription.
+👉 Add Vasy AI Agent v18.2 to Chrome
 
-#VasyERP #AIAgent #SmallBusiness #Retail #Billing #Inventory #MadeInIndia #Productivity #ChromeExtension
-
-## LinkedIn
-Most of a shop's ERP time goes on the same few screens: supplier, item, quantity, rate, save. Over and over.
-
-Vasy AI Agent turns that into one sentence. It's a free Chrome extension that works inside VasyERP. You type "create purchase order for Sharma Textiles 2 Notebook1 at 400" and it fills and saves the order on the real screen. Ask "kitna baaki hai?" and you get the balance with the next step. Money and stock moves always wait for your yes.
-
-There's no API key, no usage credits and no subscription, and the AI runs right in the browser.
-
-## WhatsApp Status (with the vertical cut)
-VasyERP me ab type karo, Vasy kaam karega 🚀 Free AI agent: no API key, no subscription.
-
-## Fine print (use wherever space allows)
-On-device AI and translation use Chrome's built-in models where your PC supports them. ⏩ marks sped-up moments. Footage: the real agent on a VasyERP test account. Developed by Moksheet Shah.
+#VasyERP #AIAgent #RetailTech #IndianBusiness #BillingSoftware #InventoryManagement #Hinglish #ChromeExtension #MadeInIndia

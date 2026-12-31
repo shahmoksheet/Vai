@@ -117,6 +117,93 @@
 }
 
 /* ── Panel ─────────────────────────────────────────────────────────────────── */
+/* v18.2 Low-spec hardware mode (.vasy-lite): disables expensive GPU blur & infinite animations */
+#vasy-root.vasy-lite *, #vasy-root.vasy-lite #vasy-fab, #vasy-root.vasy-lite #vasy-panel {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    transition-duration: 0.08s !important;
+}
+#vasy-root.vasy-lite #vasy-fab-dot.vasy-dot-busy { animation: none !important; }
+
+/* v18.2 Smart First-Run Onboarding Card */
+.vasy-onboard-card {
+    background: linear-gradient(145deg, rgba(107,76,246,0.10), rgba(226,59,78,0.07)) !important;
+    border: 1.5px solid var(--v-accent) !important;
+    border-radius: 14px !important;
+    padding: 12px !important;
+    margin: 4px 0 8px !important;
+    display: grid !important;
+    gap: 9px !important;
+}
+.vasy-onboard-head {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    font-size: 12.5px !important;
+    font-weight: 800 !important;
+    color: var(--v-text) !important;
+}
+.vasy-onboard-badge {
+    padding: 3px 8px !important;
+    border-radius: 999px !important;
+    background: var(--v-accent) !important;
+    color: #fff !important;
+    font-size: 10.5px !important;
+    font-weight: 700 !important;
+}
+.vasy-onboard-vid {
+    position: relative !important;
+    width: 100% !important;
+    border-radius: 10px !important;
+    overflow: hidden !important;
+    background: #0d0a1c !important;
+    border: 1px solid var(--v-line) !important;
+    cursor: pointer !important;
+}
+.vasy-onboard-vid video {
+    width: 100% !important;
+    max-height: 148px !important;
+    object-fit: cover !important;
+    display: block !important;
+    opacity: 0.9 !important;
+}
+.vasy-onboard-play {
+    position: absolute !important;
+    inset: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: rgba(13,10,28,0.38) !important;
+}
+.vasy-onboard-play span {
+    padding: 7px 13px !important;
+    border-radius: 999px !important;
+    background: linear-gradient(135deg, #E23B4E, #6B4CF6) !important;
+    color: #fff !important;
+    font-size: 11.5px !important;
+    font-weight: 800 !important;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.4) !important;
+}
+.vasy-onboard-steps {
+    font-size: 11.5px !important;
+    color: var(--v-muted) !important;
+    line-height: 1.5 !important;
+}
+.vasy-onboard-bar {
+    width: 100% !important;
+    height: 5px !important;
+    border-radius: 999px !important;
+    background: var(--v-line) !important;
+    overflow: hidden !important;
+}
+.vasy-onboard-fill {
+    height: 100% !important;
+    background: linear-gradient(90deg, #E23B4E, #6B4CF6) !important;
+    width: 25%;
+    transition: width 0.35s ease !important;
+}
+
 #vasy-panel {
     width: 420px !important;
     height: 585px !important;
